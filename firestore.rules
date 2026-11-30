@@ -1,47 +1,117 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function follows(a, b) { return exists(/databases/$(database)/documents/follows/$(a + '_' + b)); }
+    function notBlocked(a, b) {
+      return !exists(/databases/$(database)/documents/blocks/$(a + '_' + b))
+        && !exists(/databases/$(database)/documents/blocks/$(b + '_' + a));
+    }
+    function mutual(a, b) { return follows(a,b) && follows(b,a) && notBlocked(a,b); }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if self(uid)
+        && request.resource.data.keys().hasOnly(['displayName','handle','updatedAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 32
+        && request.resource.data.handle is string && request.resource.data.handle.size() <= 24;
+      allow delete: if false;
+      match /saved/{postId} {
+        allow read: if self(uid);
+        allow create: if self(uid) && request.resource.data.keys().hasOnly(['postId','createdAt']) && request.resource.data.postId == postId;
+        allow delete: if self(uid);
+      }
     }
 
     match /posts/{postId} {
       allow read: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['authorId', 'user', 'initial', 'place', 'caption', 'palette', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['authorId', 'user', 'initial', 'place', 'caption', 'palette', 'createdAt'])
+        && request.resource.data.keys().hasAll(['authorId','user','initial','place','caption','palette','createdAt'])
+        && request.resource.data.keys().hasOnly(['authorId','user','initial','place','caption','palette','createdAt'])
         && request.resource.data.authorId == request.auth.uid
-        && request.resource.data.caption is string
-        && request.resource.data.caption.size() > 0
+        && request.resource.data.caption is string && request.resource.data.caption.size() > 0
         && request.resource.data.caption.size() <= 280
-        && request.resource.data.palette is int
-        && request.resource.data.palette >= 0
-        && request.resource.data.palette <= 4;
+        && request.resource.data.palette is int && request.resource.data.palette >= 0 && request.resource.data.palette <= 4;
       allow update: if false;
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
-
       match /likes/{userId} {
         allow read: if signedIn();
-        allow create: if signedIn()
-          && request.auth.uid == userId
-          && request.resource.data.keys().hasOnly(['authorId', 'createdAt'])
-          && request.resource.data.authorId == request.auth.uid;
-        allow delete: if signedIn() && request.auth.uid == userId;
+        allow create: if self(userId) && request.resource.data.keys().hasOnly(['authorId','createdAt']) && request.resource.data.authorId == request.auth.uid;
+        allow delete: if self(userId);
         allow update: if false;
       }
-
       match /comments/{commentId} {
         allow read: if signedIn();
-        allow create: if signedIn()
-          && request.resource.data.keys().hasAll(['authorId', 'authorName', 'text', 'createdAt'])
-          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
-          && request.resource.data.authorId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 160;
+        allow create: if signedIn() && request.resource.data.keys().hasAll(['authorId','authorName','text','createdAt'])
+          && request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt'])
+          && request.resource.data.authorId == request.auth.uid && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 160;
         allow update: if false;
         allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
       }
+    }
+
+    match /follows/{followId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['followerId','followingId','createdAt'])
+        && request.resource.data.followerId == request.auth.uid && request.resource.data.followingId is string
+        && request.resource.data.followingId != request.auth.uid;
+      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
+      allow update: if false;
+    }
+    match /stories/{storyId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['authorId','authorName','text','palette','createdAt','expiresAt'])
+        && request.resource.data.authorId == request.auth.uid && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200
+        && request.resource.data.palette is int && request.resource.data.palette >= 0 && request.resource.data.palette <= 4
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt < request.time + duration.value(25, 'h');
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow update: if false;
+    }
+    match /conversations/{conversationId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['members','createdAt','updatedAt','lastMessage'])
+        && request.resource.data.members is list && request.resource.data.members.size() == 2
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members[0] != request.resource.data.members[1]
+        && mutual(request.resource.data.members[0],request.resource.data.members[1]);
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','lastMessage'])
+        && request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() <= 80;
+      allow delete: if false;
+      match /messages/{messageId} {
+        function participant() {
+          return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members;
+        }
+        allow read: if participant() && notBlocked(request.auth.uid,
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[0] == request.auth.uid
+            ? get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[1]
+            : get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[0]);
+        allow create: if participant() && request.resource.data.keys().hasOnly(['authorId','text','createdAt'])
+          && request.resource.data.authorId == request.auth.uid && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
+        allow delete: if participant() && resource.data.authorId == request.auth.uid;
+        allow update: if false;
+      }
+    }
+    match /blocks/{blockId} {
+      allow read: if signedIn() && resource.data.blockerId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['blockerId','blockedId','createdAt'])
+        && request.resource.data.blockerId == request.auth.uid && request.resource.data.blockedId is string
+        && request.resource.data.blockedId != request.auth.uid;
+      allow delete: if signedIn() && resource.data.blockerId == request.auth.uid;
+      allow update: if false;
+    }
+    match /reports/{reportId} {
+      allow read: if false;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['reporterId','targetId','targetType','reason','createdAt'])
+        && request.resource.data.reporterId == request.auth.uid && request.resource.data.targetId is string
+        && request.resource.data.targetId != request.auth.uid && request.resource.data.targetType in ['user','post']
+        && request.resource.data.reason in ['uygunsuz_icerik','spam','zorbalik','diger'];
+      allow update, delete: if false;
     }
   }
 }

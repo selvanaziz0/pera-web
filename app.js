@@ -96,7 +96,7 @@ function postCard(post) {
   return `<article class="post" data-id="${esc(post.id)}">
     <div class="post-head"><div class="avatar" style="background:${esc(post.color || '#776b9c')}">${esc(post.initial || initials(post.user))}</div>
       <div><div class="author">${esc(post.user)}</div><div class="place">${esc(post.place || 'Pera')}</div></div>
-      ${currentUser?.uid === post.authorId ? '<button class="more" data-delete aria-label="Gönderiyi sil" title="Gönderiyi sil">···</button>' : ''}
+      ${currentUser?.uid === post.authorId ? '<button class="more" data-delete aria-label="Gönderiyi sil" title="Gönderiyi sil">···</button>' : `<div class="safety-actions"><button data-safety="${esc(post.authorId)}" data-kind="report">Bildir</button><button data-safety="${esc(post.authorId)}" data-kind="block">Engelle</button></div>`}
     </div>
     <div class="art" style="${artStyle(post.palette)}"><span class="symbol">${colors[2]}</span><span class="art-tag">PERA · ANILAR</span></div>
     <div class="post-actions"><button data-like aria-label="Beğen">♡</button><button data-comment aria-label="Yorumlar">◯</button>
@@ -129,6 +129,7 @@ function listenForLikes(post) {
 }
 
 function renderFeed() {
+  window.peraPosts = posts;
   stopLikeListeners();
   const feed = document.querySelector('#feed');
   if (!currentUser) {
@@ -403,3 +404,6 @@ document.querySelector('#search-input').addEventListener('input', event => rende
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
+
+import './social.js';
+
