@@ -2,7 +2,7 @@ import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot, addDoc, deleteDoc, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
-const cfg={apiKey:'AIzaSyC43u_aulch4eJ4rNLtR1MhYfWrqxtbPIo',authDomain:'pera-web-f5b2b.firebaseapp.com',projectId:'pera-web-f5b2b',storageBucket:'pera-web-f5b2b.firebasestorage.app',messagingSenderId:'435357846561',appId:'1:435357846561:web:6b6cbbe6e86967625aa760'};
+const cfg={apiKey:'AIzaSyC43u_aulch4eJ4rNLtR1MhYfWrqxtbPIo',authDomain:'pera-web-f5b2b.firebaseapp.com',databaseURL:'https://pera-web-f5b2b-default-rtdb.firebaseio.com',projectId:'pera-web-f5b2b',storageBucket:'pera-web-f5b2b.firebasestorage.app',messagingSenderId:'435357846561',appId:'1:435357846561:web:6b6cbbe6e86967625aa760',measurementId:'G-X3RFZR29T0'};
 const app=getApps()[0]||initializeApp(cfg), auth=getAuth(app), db=getFirestore(app);
 let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, colorIndex=0;
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
