@@ -84,6 +84,78 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','lastMessage'])
         && request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() <= 80;
       allow delete: if false;
+      match /calls/{callId} {
+        function conversation() { return get(/databases/$(database)/documents/conversations/$(conversationId)).data; }
+        function member() { return signedIn() && request.auth.uid in conversation().members; }
+        function caller() { return resource.data.callerId == request.auth.uid; }
+        function callee() { return resource.data.calleeId == request.auth.uid; }
+        function validDescription(value, expected) {
+          return value is map && value.keys().hasOnly(['type','sdp'])
+            && value.type == expected && value.sdp is string && value.sdp.size() <= 50000;
+        }
+        allow read: if member() && (notBlocked(conversation().members[0], conversation().members[1])
+          || (resource.data.status == 'ended' && !resource.data.keys().hasAny(['offer','answer'])));
+        allow create: if member() && conversation().members.size() == 2
+          && request.resource.data.keys().hasOnly(['callerId','calleeId','kind','status','offer','createdAt'])
+          && request.resource.data.callerId == request.auth.uid
+          && request.resource.data.calleeId in conversation().members
+          && request.resource.data.calleeId != request.auth.uid
+          && request.resource.data.kind in ['audio','video']
+          && request.resource.data.status == 'preparing'
+          && validDescription(request.resource.data.offer, 'offer')
+          && request.resource.data.createdAt == request.time
+          && mutual(conversation().members[0], conversation().members[1])
+          && notBlocked(conversation().members[0], conversation().members[1]);
+        allow update: if member() && (
+          ((caller() && mutual(conversation().members[0], conversation().members[1])
+              && notBlocked(conversation().members[0], conversation().members[1])
+              && resource.data.status == 'preparing' && request.resource.data.status == 'ringing'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offer','status'])
+              && validDescription(request.resource.data.offer, 'offer'))
+            || (callee() && mutual(conversation().members[0], conversation().members[1])
+              && notBlocked(conversation().members[0], conversation().members[1])
+              && resource.data.status == 'ringing' && request.resource.data.status == 'active'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status'])
+              && validDescription(request.resource.data.answer, 'answer')))
+          || ((caller() || callee()) && resource.data.status in ['preparing','ringing','active']
+              && request.resource.data.status == 'ended'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','offer','answer'])
+              && request.resource.data.updatedAt == request.time
+              && !request.resource.data.keys().hasAny(['offer','answer'])));
+        allow delete: if member() && resource.data.status == 'ended';
+        match /callerCandidates/{candidateId} {
+          function parentCall() { return get(/databases/$(database)/documents/conversations/$(conversationId)/calls/$(callId)).data; }
+          function participant() { return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members; }
+          function notBlockedPair() { let members = get(/databases/$(database)/documents/conversations/$(conversationId)).data.members; return notBlocked(members[0], members[1]); }
+          allow read: if participant() && notBlockedPair();
+          allow create: if participant() && notBlockedPair() && request.auth.uid == parentCall().callerId
+            && parentCall().status in ['preparing','ringing']
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','usernameFragment','createdAt'])
+            && request.resource.data.keys().hasAll(['candidate','createdAt'])
+            && request.resource.data.candidate is string && request.resource.data.candidate.size() <= 4096
+            && (!request.resource.data.keys().hasAny(['sdpMid']) || request.resource.data.sdpMid is string)
+            && (!request.resource.data.keys().hasAny(['sdpMLineIndex']) || request.resource.data.sdpMLineIndex is int)
+            && (!request.resource.data.keys().hasAny(['usernameFragment']) || request.resource.data.usernameFragment is string)
+            && request.resource.data.createdAt == request.time;
+          allow delete: if participant() && parentCall().status == 'ended';
+        }
+        match /calleeCandidates/{candidateId} {
+          function parentCall() { return get(/databases/$(database)/documents/conversations/$(conversationId)/calls/$(callId)).data; }
+          function participant() { return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members; }
+          function notBlockedPair() { let members = get(/databases/$(database)/documents/conversations/$(conversationId)).data.members; return notBlocked(members[0], members[1]); }
+          allow read: if participant() && notBlockedPair();
+          allow create: if participant() && notBlockedPair() && request.auth.uid == parentCall().calleeId
+            && parentCall().status in ['ringing','active']
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','usernameFragment','createdAt'])
+            && request.resource.data.keys().hasAll(['candidate','createdAt'])
+            && request.resource.data.candidate is string && request.resource.data.candidate.size() <= 4096
+            && (!request.resource.data.keys().hasAny(['sdpMid']) || request.resource.data.sdpMid is string)
+            && (!request.resource.data.keys().hasAny(['sdpMLineIndex']) || request.resource.data.sdpMLineIndex is int)
+            && (!request.resource.data.keys().hasAny(['usernameFragment']) || request.resource.data.usernameFragment is string)
+            && request.resource.data.createdAt == request.time;
+          allow delete: if participant() && parentCall().status == 'ended';
+        }
+      }
       match /messages/{messageId} {
         function participant() {
           return signedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members;
@@ -95,9 +167,22 @@ service cloud.firestore {
         allow create: if participant() && notBlocked(
           get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[0],
           get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[1])
-          && request.resource.data.keys().hasOnly(['authorId','text','createdAt'])
+          && request.resource.data.keys().hasAll(['authorId','text','createdAt'])
           && request.resource.data.authorId == request.auth.uid && request.resource.data.text is string
-          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
+          && request.resource.data.text.size() <= 1000
+          && ((request.resource.data.keys().hasOnly(['authorId','text','createdAt'])
+              && request.resource.data.text.size() > 0)
+            || (request.resource.data.keys().hasOnly(['authorId','text','createdAt','kind','mediaData','mimeType','fileName'])
+              && request.resource.data.kind in ['image','video','audio']
+              && request.resource.data.mediaData is string && request.resource.data.mediaData.size() <= 300000
+              && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
+              && ((request.resource.data.kind == 'image'
+                    && request.resource.data.mimeType in ['image/jpeg','image/png','image/webp'])
+                || (request.resource.data.kind == 'video'
+                    && request.resource.data.mimeType in ['video/mp4','video/webm'])
+                || (request.resource.data.kind == 'audio'
+                    && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4']))
+              && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4);base64,[A-Za-z0-9+/=]+$')));
         allow delete: if participant() && resource.data.authorId == request.auth.uid;
         allow update: if false;
       }
@@ -120,3 +205,4 @@ service cloud.firestore {
     }
   }
 }
+
