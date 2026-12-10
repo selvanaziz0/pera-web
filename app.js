@@ -149,7 +149,9 @@ function renderFeed() {
 }
 
 function renderSuggestions() {
-  document.querySelector('#suggestions').innerHTML = people.slice(1, 4).map(person => `
+  const suggestions = document.querySelector('#suggestions');
+  if (!suggestions) return;
+  suggestions.innerHTML = people.slice(1, 4).map(person => `
     <div class="suggestion"><div class="avatar" style="background:${person.color}">${person.initial}</div>
     <div class="who"><div class="author">${person.name}</div><div class="subtle">Örnek hesap</div></div>
     <button class="follow" data-follow="${person.name}">Takip et</button></div>`).join('');
