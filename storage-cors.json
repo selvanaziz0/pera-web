@@ -1,0 +1,11 @@
+[
+  {
+    "origin": [
+      "https://selvanaziz0.github.io",
+      "https://pera-web-f5b2b.firebaseapp.com"
+    ],
+    "method": ["GET"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]

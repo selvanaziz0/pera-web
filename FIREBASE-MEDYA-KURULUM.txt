@@ -1,0 +1,21 @@
+Pera medya yükleme kurulum notu
+
+Önemli: Firebase Storage, 3 Şubat 2026 itibarıyla Blaze faturalandırma planı
+bağlı olmayan projelerde çalışmaz. Firebase'in yayınladığı ücretsiz kullanım
+kotası sınırları içinde ücret çıkmayabilir; sınır aşımında ücret uygulanabilir.
+Bu dosyalar hiçbir zaman banka kartı veya faturalandırma bilgisi içermez.
+
+1. Firebase Console > Firestore Database > Rules bölümüne firestore.rules
+   dosyasındaki kuralları yapıştırıp yayımlayın.
+2. Firebase Console > Storage > Rules bölümüne storage.rules dosyasındaki
+   kuralları yapıştırıp yayımlayın.
+3. Storage bucket'ında tarayıcıdan medyayı güvenli biçimde okuyabilmek için
+   CORS ayarını uygulayın. Google Cloud SDK kurulu ve proje hesabıyla oturum
+   açılmış bir terminalde şu komutu çalıştırın:
+
+   gcloud storage buckets update gs://pera-web-f5b2b.firebasestorage.app --cors-file=storage-cors.json
+
+4. Storage kullanımı için Blaze bağlantısı gerekir. Ücretsiz kota proje genelinde
+   paylaşılır; kotayı aşan kullanımı durduran bir uygulama içi proje limiti yoktur.
+
+Dosya sınırları: fotoğraf ve ses 2 MB, video 50 MB.
