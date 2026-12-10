@@ -124,6 +124,14 @@ service cloud.firestore {
           && get(invitePath).data.ownerId == resource.data.ownerId
           && request.resource.data.updatedAt == request.time;
       }
+      function validChannelEdit() {
+        return signedIn() && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','updatedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() >= 2
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.description is string && request.resource.data.description.size() <= 280
+          && request.resource.data.updatedAt == request.time;
+      }
       allow read: if signedIn() && (resource.data.visibility == 'public'
         || resource.data.ownerId == request.auth.uid || channelMember());
       allow create: if signedIn()
@@ -151,7 +159,8 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','lastMessage'])
           && request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() <= 80
           && request.resource.data.updatedAt == request.time)
-        || validInviteJoin();
+        || validInviteJoin()
+        || validChannelEdit();
       allow delete: if false;
 
       match /posts/{postId} {

@@ -1,4 +1,4 @@
-import './i18n.js?v=6';
+import './i18n.js?v=7';
 import { getLegalDocument } from './legal.js?v=1';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
@@ -497,7 +497,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=11');
+import('./social.js?v=12');
 
 
 
