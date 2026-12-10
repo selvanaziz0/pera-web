@@ -1,0 +1,46 @@
+PERA WEB — FIREBASE BAĞLANTILI SOHBET UYGULAMASI
+
+Dosyalar
+- index.html: Pera tanıtım ve indirme sayfası
+- app.html: Firebase bağlantılı Pera web uygulaması
+- app.js: Firebase Authentication ve Firestore bağlantısı
+- social.js: bire bir ve grup sohbetleri, grup davetleri, medya mesajları, ses/video arama ve bildirimler
+- i18n.js: Türkçe, Arapça, İngilizce ve açık/koyu siyah-beyaz tema
+- legal.js: üç dilde gizlilik politikası ve güvenli kullanım metinleri
+- auth-ui.js: Firebase modülünün yüklenemediği durumda giriş ekranı için yedek açıcı
+- firestore.rules: Firestore güvenlik kuralları
+- robots.txt ve sitemap.xml: arama motorları için yönlendirme dosyaları
+
+Android WebView kabuğu aynı sohbet uygulamasını yerel web dosyalarıyla açar. APK/AAB henüz derlenmedi ve imzalanmadı; bu yüzden indirme sayfasında yalnızca web sürümü bağlantısı bulunur.
+
+Yayınlama
+1. Bu klasördeki tüm dosyaları GitHub Pages deposunun en üst seviyesine (root) yükle.
+2. Firebase Console > Firestore > Rules bölümünde firestore.rules içeriğini yayımla. Bu kurallar, bire bir sohbet medyasını katılımcılara, grup medyasını yalnızca grup üyelerine açar; grup davetlerini ve beğeni/yorum bildirimlerini denetler.
+3. Firebase Console > Authentication > Settings > Authorized domains bölümünde yayınlanan web sitesinin alan adının bulunduğunu kontrol et. GitHub Pages için genellikle kullaniciadi.github.io alan adı gerekir. Bulunmuyorsa ekle.
+4. Siteyi https:// adresinden aç. Bu sürüm, modül dosyaları kullandığı için index.html dosyasına çift tıklanarak (file://) düzgün çalışmayabilir.
+5. Sitede Hesap oluştur ile kayıt ol ve sohbet listesine geç. E-posta/şifre yöntemi Authentication'da açık olmalı.
+
+Sohbet fotoğrafı, videosu ve ses kaydı Firestore'a eklenir; ayrı Firebase Storage veya ücretli plan gerektirmez. Sohbetler listesi son mesaja göre yeniden sıralanır. Grup kurucusu karşılıklı takip ettiği kişileri davet eder; daveti alan kişi kabul edince grup mesajlarını görebilir. Firestore'da her belge en fazla 1 MiB olduğundan dosyalar 200 KB ile sınırlıdır. Fotoğraflar otomatik küçültülür; video için çok kısa klipler uygundur; ses kaydı en fazla 12 saniyedir. Dosyalar bire bir sohbette iki katılımcı, grup sohbetinde yalnızca üyeler tarafından görülebilir.
+
+Firestore Spark ücretsiz kotası 1 GiB saklama ve ayda 10 GiB veri indirmesi içerir. Bu bir başlangıç prototipidir; kotaya yaklaşınca Firebase Console'daki Usage bölümünü kontrol et. Ücretsiz kota aşıldığında uygulama istekleri durabilir.
+
+Firebase web yapılandırması tarayıcıya gönderilen genel uygulama yapılandırmasıdır. Service account özel anahtarlarını veya parolaları asla siteye koyma. Güvenliği Firestore Rules ile sağla.
+Sesli ve görüntülü arama
+- Gerçek bir kişiyle, karşılıklı takip edilen sohbeti açın. Arama bildirimi, karşı taraf da aynı sohbet ekranını açınca görünür.
+- Sohbet üstündeki Sesli ara veya Görüntülü ara düğmesine basın. Diğer hesap Aramayı yanıtla düğmesiyle katılır.
+- Tarayıcı mikrofon/kamera izni ister; arama sırasında mikrofon, kamera ve aramayı bitir kontrolleri bulunur. Test botunda arama yoktur.
+- Arama sinyalleri Firestore'da yalnızca sohbet üyelerine açık tutulur; görüşmenin ses ve görüntüsü eşler arasında WebRTC ile taşınır. TURN rölesi kurulmadığı için bazı okul/kurum Wi-Fi ağlarında bağlantı kurulamayabilir.
+- Arama için iki kişi de çevrimiçi, aynı sohbet ekranında ve birbirini takip ediyor olmalıdır. Kamera ve mikrofonu yalnızca tanıdığınız kişilerle kullanın.
+
+Beğeni ve yorum bildirimleri
+- Bir kullanıcı gönderini beğendiğinde veya yorum yaptığında Bildirimler bölümünde görünür.
+- Beğeni geri alınırsa o beğeniye ait bildirim de kaldırılır. Kendi gönderilerine yaptığın beğeni ve yorumlar bildirim oluşturmaz.
+- Bu özellik için güncel firestore.rules dosyasını Firebase Console'da yayımla; eski kurallar bildirim yazımını engeller.
+
+
+Gizlilik ve giriş onayı
+- Giriş ve kayıt ekranında gizlilik politikası ile güvenli kullanım kuralları açılır pencerede gösterilir. Devam etmeden önce kutuyu işaretleyip Onayla düğmesine basmak gerekir.
+- Metinler Türkçe, Arapça ve İngilizcedir. web/legal.js içinde uygulamanın kullandığı Firebase verileri, sohbet görünürlüğü, medya ve aramalar açıklanır.
+- Gizlilik metni deneme taslağıdır; uygulamada hesap/veri silme aracı, destek e-postası ve saklama süreleri henüz yapılandırılmamıştır. Genel kullanıma veya mağazaya çıkmadan önce bunlar eklenmelidir.
+- Bu klasörde Firebase Hosting yapılandırması ve dağıtım aracı bulunmuyor. Web dosyalarını Firebase Hosting'e yayımlamak için proje sahibi Firebase CLI ile oturum açmalı ve Hosting'i yapılandırmalıdır.
+

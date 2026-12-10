@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://selvanaziz0.github.io/pera-web/sitemap.xml

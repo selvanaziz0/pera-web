@@ -1,3 +1,5 @@
+import './i18n.js?v=3';
+import { getLegalDocument } from './legal.js?v=1';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -5,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore, collection, query, orderBy, onSnapshot, addDoc,
-  serverTimestamp, doc, setDoc, deleteDoc, getDocs
+  serverTimestamp, doc, setDoc, deleteDoc, getDocs, getDoc
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -40,6 +42,8 @@ let chosenPalette = 0;
 let feedUnsubscribe = null;
 let likeUnsubscribes = [];
 let authMode = 'login';
+let privacyAccepted = false;
+let activeLegalType = '';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -141,7 +145,6 @@ function renderFeed() {
     posts.forEach(listenForLikes);
   }
   renderDiscover(document.querySelector('#search-input').value);
-  renderActivity();
   renderProfile();
 }
 
@@ -159,12 +162,26 @@ function renderDiscover(search = '') {
 }
 
 function renderActivity() {
-  const target = document.querySelector('#notices');
-  if (!currentUser) {
-    target.innerHTML = '<p class="empty">Bildirimleri görmek için giriş yap.</p>';
-    return;
-  }
-  target.innerHTML = '<p class="empty">Yeni bildirimlerin burada görünecek.</p>';
+  window.renderSocialActivity?.();
+}
+
+async function createPostNotification(post, type, details = {}) {
+  if (!post?.authorId || post.authorId === currentUser.uid) return;
+  const notificationId = type === 'like'
+    ? `like_${post.id}_${currentUser.uid}`
+    : details.commentId;
+  if (!notificationId) return;
+  const ref = doc(db, 'notifications', notificationId);
+  await setDoc(ref, {
+    recipientId: post.authorId,
+    actorId: currentUser.uid,
+    actorName: displayName(currentUser),
+    postId: post.id,
+    postCaption: post.caption || '',
+    type,
+    ...(type === 'comment' ? { commentId: details.commentId, commentText: details.commentText } : {}),
+    createdAt: serverTimestamp()
+  });
 }
 
 function renderProfile() {
@@ -182,12 +199,15 @@ function renderProfile() {
 function updateAuthUi() {
   const button = document.querySelector('#auth-button');
   const name = currentUser ? displayName(currentUser) : 'Misafir';
-  button.textContent = currentUser ? initials(name) : '↪';
-  button.title = currentUser ? 'Çıkış yap' : 'Giriş yap';
-  document.querySelector('#rail-name').textContent = name;
-  document.querySelector('#rail-subtitle').textContent = currentUser ? currentUser.email : 'Giriş yapınca profilin burada';
-  document.querySelector('#rail-avatar').textContent = currentUser ? initials(name) : '?';
-  document.querySelector('#rail-auth').textContent = currentUser ? 'Çıkış' : 'Giriş yap';
+  const t = key => window.PeraI18n?.t(key) || key;
+  if (button) { button.textContent = currentUser ? initials(name) : '↪'; button.title = currentUser ? t('sign_out') : t('sign_in'); }
+  const mobileButton=document.querySelector('#mobile-auth');
+  if(mobileButton){mobileButton.textContent=currentUser?initials(name):'↪';mobileButton.title=currentUser?t('sign_out'):t('sign_in');}
+  const railName=document.querySelector('#rail-name'),railSubtitle=document.querySelector('#rail-subtitle'),railAvatar=document.querySelector('#rail-avatar'),railAuth=document.querySelector('#rail-auth');
+  if(railName)railName.textContent=name;
+  if(railSubtitle)railSubtitle.textContent=currentUser?currentUser.email:t('sign_in_to_profile');
+  if(railAvatar)railAvatar.textContent=currentUser?initials(name):'?';
+  if(railAuth)railAuth.textContent=currentUser?t('sign_out'):t('sign_in');
 }
 
 function openAuth(mode = 'login') {
@@ -198,18 +218,47 @@ function openAuth(mode = 'login') {
   setAuthMode(mode);
   document.querySelector('#auth-modal').classList.add('open');
 }
+window.PeraOpenAuth = () => openAuth('login');
+
+function renderLegalDocument(type) {
+  activeLegalType = type;
+  const documentText = getLegalDocument(type, window.PeraI18n?.language || 'tr');
+  document.querySelector('#legal-title').textContent = documentText.title;
+  document.querySelector('#legal-content').innerHTML = documentText.body;
+  document.querySelector('#legal-modal').classList.add('open');
+}
+document.addEventListener('pera:languagechange', () => {
+  const status = document.querySelector('#consent-status');
+  if (status) status.textContent = window.PeraI18n?.t(privacyAccepted ? 'consent_done' : 'consent_needed') || '';
+  if (activeLegalType && document.querySelector('#legal-modal').classList.contains('open')) {
+    const documentText = getLegalDocument(activeLegalType, window.PeraI18n?.language || 'tr');
+    document.querySelector('#legal-title').textContent = documentText.title;
+    document.querySelector('#legal-content').innerHTML = documentText.body;
+  }
+});
 
 function setAuthMode(mode) {
   authMode = mode;
+  privacyAccepted = false;
+  const privacyCheckbox = document.querySelector('#privacy-checkbox');
+  if (privacyCheckbox) privacyCheckbox.checked = false;
+  const consentStatus = document.querySelector('#consent-status');
+  if (consentStatus) consentStatus.textContent = window.PeraI18n?.t('consent_needed') || 'Read the information and accept to continue.';
+  const acceptButton = document.querySelector('#privacy-accept');
+  if (acceptButton) acceptButton.disabled = true;
+  const authSubmit = document.querySelector('#auth-submit');
+  if (authSubmit) authSubmit.disabled = true;
   const create = mode === 'signup';
-  document.querySelector('#auth-title').textContent = create ? 'Pera’da hesap oluştur' : 'Pera’ya giriş yap';
+  const t = key => window.PeraI18n?.t(key) || key;
+  const authError=document.querySelector('#auth-error');if(authError){authError.textContent='';authError.hidden=true}
+  document.querySelector('#auth-title').textContent = create ? t('create_account') : t('sign_in');
   document.querySelector('#auth-name').style.display = create ? 'block' : 'none';
   document.querySelector('#auth-name').required = create;
   document.querySelector('#auth-password').autocomplete = create ? 'new-password' : 'current-password';
-  document.querySelector('#auth-submit').textContent = create ? 'Hesap oluştur' : 'Giriş yap';
+  document.querySelector('#auth-submit').textContent = create ? t('create_account') : t('sign_in');
   document.querySelector('#auth-switch-text').innerHTML = create
-    ? 'Zaten hesabın var mı? <button class="comment-toggle" id="auth-switch" type="button"><b>Giriş yap</b></button>'
-    : 'Hesabın yok mu? <button class="comment-toggle" id="auth-switch" type="button"><b>Hesap oluştur</b></button>';
+    ? `${t('already_have_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('sign_in')}</b></button>`
+    : `${t('no_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('create_account')}</b></button>`;
 }
 
 function openCreate() {
@@ -238,15 +287,18 @@ async function showComments(postId, card) {
 }
 
 function friendlyError(error) {
-  const messages = {
-    'auth/email-already-in-use': 'Bu e-posta ile bir hesap zaten var.',
-    'auth/invalid-email': 'E-posta adresini kontrol et.',
-    'auth/weak-password': 'Daha güçlü bir şifre seç (en az 6 karakter).',
-    'auth/invalid-credential': 'E-posta veya şifre doğru değil.',
-    'auth/too-many-requests': 'Çok fazla deneme yapıldı. Biraz sonra tekrar dene.',
-    'permission-denied': 'Firestore kuralları henüz yayımlanmamış veya erişimi engelliyor.'
+  const keys = {
+    'auth/email-already-in-use':'auth_email_exists','auth/invalid-email':'auth_invalid_email',
+    'auth/weak-password':'auth_weak_password','auth/invalid-credential':'auth_wrong_credentials',
+    'auth/user-not-found':'auth_wrong_credentials','auth/wrong-password':'auth_wrong_credentials','auth/invalid-login-credentials':'auth_wrong_credentials',
+    'auth/too-many-requests':'auth_too_many_requests','auth/network-request-failed':'auth_network_error',
+    'auth/timeout':'auth_network_error','auth/operation-not-allowed':'auth_email_password_disabled',
+    'auth/admin-restricted-operation':'auth_email_password_disabled','auth/unauthorized-domain':'auth_domain_not_allowed',
+    'auth/invalid-origin':'auth_domain_not_allowed','auth/invalid-api-key':'auth_bad_api_key',
+    'auth/user-disabled':'auth_user_disabled','permission-denied':'permission_denied'
   };
-  return messages[error.code] || 'Bir sorun oluştu. İnternet bağlantını ve Firebase ayarlarını kontrol et.';
+  const key=keys[error?.code]||'auth_unknown_error';
+  return window.PeraI18n?.t(key)||'Giriş başarısız. Firebase Authentication ayarlarını kontrol et.';
 }
 
 renderStories();
@@ -276,8 +328,10 @@ document.addEventListener('click', async event => {
   if (nav) { go(nav.dataset.page); return; }
   if (event.target.closest('[data-action="create"]')) { openCreate(); return; }
   if (event.target.closest('[data-login]')) { openAuth('login'); return; }
-  if (event.target.closest('#auth-button, #rail-auth')) { openAuth(); return; }
+  if (event.target.closest('#rail-auth')) { openAuth(); return; }
   if (event.target.closest('#auth-switch')) { setAuthMode(authMode === 'login' ? 'signup' : 'login'); return; }
+  const legalButton = event.target.closest('[data-legal]');
+  if (legalButton) { renderLegalDocument(legalButton.dataset.legal); return; }
   if (event.target.closest('[data-close]')) { event.target.closest('.modal-backdrop').classList.remove('open'); return; }
   if (event.target.classList.contains('modal-backdrop')) { event.target.classList.remove('open'); return; }
   const story = event.target.closest('[data-story]');
@@ -303,8 +357,18 @@ document.addEventListener('click', async event => {
       const likeRef = doc(db, 'posts', postId, 'likes', currentUser.uid);
       const snapshot = await getDocs(query(collection(db, 'posts', postId, 'likes')));
       const alreadyLiked = snapshot.docs.some(item => item.id === currentUser.uid);
-      if (alreadyLiked) await deleteDoc(likeRef);
-      else await setDoc(likeRef, { authorId: currentUser.uid, createdAt: serverTimestamp() });
+      const post = posts.find(item => item.id === postId);
+      if (alreadyLiked) {
+        await deleteDoc(likeRef);
+        if (post && post.authorId !== currentUser.uid) {
+          const notificationRef = doc(db, 'notifications', `like_${postId}_${currentUser.uid}`);
+          if ((await getDoc(notificationRef)).exists()) await deleteDoc(notificationRef);
+        }
+      } else {
+        await setDoc(likeRef, { authorId: currentUser.uid, createdAt: serverTimestamp() });
+        try { await createPostNotification(post, 'like'); }
+        catch (notificationError) { console.warn('Beğeni bildirimi kaydedilemedi:', notificationError); }
+      }
     } else if (event.target.closest('[data-comment]')) {
       if (!currentUser) { openAuth(); return; }
       const section = card.querySelector('.comments');
@@ -326,8 +390,28 @@ document.addEventListener('click', async event => {
   }
 });
 
+document.querySelector('#privacy-checkbox').addEventListener('change', event => {
+  privacyAccepted = false;
+  document.querySelector('#auth-submit').disabled = true;
+  document.querySelector('#privacy-accept').disabled = !event.target.checked;
+  document.querySelector('#consent-status').textContent = window.PeraI18n?.t('consent_needed') || '';
+});
+document.querySelector('#privacy-accept').addEventListener('click', () => {
+  if (!document.querySelector('#privacy-checkbox').checked) return;
+  privacyAccepted = true;
+  document.querySelector('#auth-submit').disabled = false;
+  document.querySelector('#privacy-accept').disabled = true;
+  document.querySelector('#consent-status').textContent = window.PeraI18n?.t('consent_done') || 'Accepted.';
+});
+
 document.querySelector('#auth-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (!privacyAccepted) {
+    document.querySelector('#auth-error').textContent = window.PeraI18n?.t('consent_needed') || 'Read and accept the privacy information to continue.';
+    document.querySelector('#auth-error').hidden = false;
+    return;
+  }
+  const errorBox=document.querySelector('#auth-error');errorBox.textContent='';errorBox.hidden=true;
   const email = document.querySelector('#auth-email').value.trim();
   const password = document.querySelector('#auth-password').value;
   const name = document.querySelector('#auth-name').value.trim();
@@ -340,20 +424,23 @@ document.querySelector('#auth-form').addEventListener('submit', async event => {
       await updateProfile(credential.user, { displayName: name });
       currentUser = credential.user;
       updateAuthUi();
-      toast('Hesabın oluşturuldu. Pera’ya hoş geldin!');
+      toast(window.PeraI18n?.t('account_welcome')||'Pera’ya hoş geldin!');
     } else {
       await signInWithEmailAndPassword(auth, email, password);
-      toast('Giriş yaptın.');
+      toast(window.PeraI18n?.t('signed_in')||'Giriş yaptın.');
     }
     document.querySelector('#auth-modal').classList.remove('open');
     document.querySelector('#auth-form').reset();
     setAuthMode('login');
   } catch (error) {
-    toast(error.message && !error.code ? error.message : friendlyError(error));
+    errorBox.textContent=error.message&&!error.code?error.message:friendlyError(error);
+    errorBox.hidden=false;
+    console.error('Firebase giriş/kayıt hatası:',error);
   } finally {
     submit.disabled = false;
   }
 });
+window.PeraAuthModuleReady = true;
 
 document.querySelector('#publish').addEventListener('click', async () => {
   const caption = document.querySelector('#caption-input').value.trim();
@@ -387,12 +474,15 @@ document.querySelector('#feed').addEventListener('keydown', async event => {
   const card = event.target.closest('.post');
   if (!text || !currentUser || !card) return;
   try {
-    await addDoc(collection(db, 'posts', card.dataset.id, 'comments'), {
+    const commentRef = await addDoc(collection(db, 'posts', card.dataset.id, 'comments'), {
       authorId: currentUser.uid,
       authorName: displayName(currentUser),
       text,
       createdAt: serverTimestamp()
     });
+    const post = posts.find(item => item.id === card.dataset.id);
+    try { await createPostNotification(post, 'comment', { commentId: commentRef.id, commentText: text }); }
+    catch (notificationError) { console.warn('Yorum bildirimi kaydedilemedi:', notificationError); }
     event.target.value = '';
     await showComments(card.dataset.id, card);
   } catch (error) {
@@ -405,7 +495,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=3');
+import('./social.js?v=7');
 
 
 
