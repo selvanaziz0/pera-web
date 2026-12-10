@@ -1,21 +1,15 @@
-Pera medya yükleme kurulum notu
+Pera sohbet medyası — ücretsiz Firebase Spark kullanımı
 
-Önemli: Firebase Storage, 3 Şubat 2026 itibarıyla Blaze faturalandırma planı
-bağlı olmayan projelerde çalışmaz. Firebase'in yayınladığı ücretsiz kullanım
-kotası sınırları içinde ücret çıkmayabilir; sınır aşımında ücret uygulanabilir.
-Bu dosyalar hiçbir zaman banka kartı veya faturalandırma bilgisi içermez.
+Uygulama, görsel ve dosya eklerini Firestore sohbet mesajlarında saklar.
+Ücretsiz sürümde ek başına sınır 200 KB'tır. Büyük fotoğraflar gönderilmeden
+önce küçültülür. Video, ses ve belge dosyaları 200 KB'tan büyükse gönderilmez.
+Bir dakikalık ses kaydı da bu sınırı aşabilir.
 
-1. Firebase Console > Firestore Database > Rules bölümüne firestore.rules
-   dosyasındaki kuralları yapıştırıp yayımlayın.
-2. Firebase Console > Storage > Rules bölümüne storage.rules dosyasındaki
-   kuralları yapıştırıp yayımlayın.
-3. Storage bucket'ında tarayıcıdan medyayı güvenli biçimde okuyabilmek için
-   CORS ayarını uygulayın. Google Cloud SDK kurulu ve proje hesabıyla oturum
-   açılmış bir terminalde şu komutu çalıştırın:
+Başlamak için Firebase Console > Firestore Database > Rules bölümünü açın,
+web/firestore.rules dosyasının tamamını editöre yapıştırın ve Yayımla'ya basın.
+Cloud Storage veya faturalandırma planı açmanız gerekmez. Firestore'un ücretsiz
+günlük kotası proje genelinde paylaşılır; çok sayıda büyük eki saklamak ve
+indirmek bu kotayı tüketebilir.
 
-   gcloud storage buckets update gs://pera-web-f5b2b.firebasestorage.app --cors-file=storage-cors.json
-
-4. Storage kullanımı için Blaze bağlantısı gerekir. Ücretsiz kota proje genelinde
-   paylaşılır; kotayı aşan kullanımı durduran bir uygulama içi proje limiti yoktur.
-
-Dosya sınırları: fotoğraf ve ses 2 MB, video 50 MB.
+Fotoğraf/video gösterimi sohbet içindeki öğeye dokununca tam ekran görüntüleyici
+açar. PDF, metin, CSV, Word, Excel ve PowerPoint dosyaları sohbetten indirilebilir.

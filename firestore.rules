@@ -244,23 +244,25 @@ service cloud.firestore {
         }
         function validGroupMedia() {
           return request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt','kind','mediaData','mimeType','fileName'])
-            && request.resource.data.kind in ['image','video','audio']
+            && request.resource.data.kind in ['image','video','audio','file']
             && request.resource.data.mediaData is string && request.resource.data.mediaData.size() <= 300000
             && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
             && ((request.resource.data.kind == 'image' && request.resource.data.mimeType in ['image/jpeg','image/png','image/webp'])
               || (request.resource.data.kind == 'video' && request.resource.data.mimeType in ['video/mp4','video/webm'])
-              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4']))
-            && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4);base64,[A-Za-z0-9+/=]+$');
+              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4'])
+              || (request.resource.data.kind == 'file' && request.resource.data.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']))
+            && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4|application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$');
         }
         function validGroupStorageMedia() {
           return request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt','kind','storagePath','mimeType','fileName'])
-            && request.resource.data.kind in ['image','video','audio']
+            && request.resource.data.kind in ['image','video','audio','file']
             && request.resource.data.storagePath is string
             && request.resource.data.storagePath.matches('^chatMedia/groups/' + groupId + '/' + request.auth.uid + '/[A-Za-z0-9-]+$')
             && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
             && ((request.resource.data.kind == 'image' && request.resource.data.mimeType in ['image/jpeg','image/png','image/webp'])
               || (request.resource.data.kind == 'video' && request.resource.data.mimeType in ['video/mp4','video/webm'])
-              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4']));
+              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4'])
+              || (request.resource.data.kind == 'file' && request.resource.data.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']));
         }
         allow read: if groupMember();
         allow create: if groupMember()
@@ -396,13 +398,14 @@ service cloud.firestore {
         }
         function validDirectStorageMedia() {
           return request.resource.data.keys().hasOnly(['authorId','text','createdAt','kind','storagePath','mimeType','fileName'])
-            && request.resource.data.kind in ['image','video','audio']
+            && request.resource.data.kind in ['image','video','audio','file']
             && request.resource.data.storagePath is string
             && request.resource.data.storagePath.matches('^chatMedia/conversations/' + conversationId + '/' + request.auth.uid + '/[A-Za-z0-9-]+$')
             && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
             && ((request.resource.data.kind == 'image' && request.resource.data.mimeType in ['image/jpeg','image/png','image/webp'])
               || (request.resource.data.kind == 'video' && request.resource.data.mimeType in ['video/mp4','video/webm'])
-              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4']));
+              || (request.resource.data.kind == 'audio' && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4'])
+              || (request.resource.data.kind == 'file' && request.resource.data.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']));
         }
         allow read: if participant() && notBlocked(request.auth.uid,
           get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[0] == request.auth.uid
@@ -417,16 +420,18 @@ service cloud.firestore {
           && ((request.resource.data.keys().hasOnly(['authorId','text','createdAt'])
               && request.resource.data.text.size() > 0)
             || (request.resource.data.keys().hasOnly(['authorId','text','createdAt','kind','mediaData','mimeType','fileName'])
-              && request.resource.data.kind in ['image','video','audio']
+               && request.resource.data.kind in ['image','video','audio','file']
               && request.resource.data.mediaData is string && request.resource.data.mediaData.size() <= 300000
               && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
               && ((request.resource.data.kind == 'image'
                     && request.resource.data.mimeType in ['image/jpeg','image/png','image/webp'])
                 || (request.resource.data.kind == 'video'
                     && request.resource.data.mimeType in ['video/mp4','video/webm'])
-                || (request.resource.data.kind == 'audio'
-                    && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4']))
-              && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4);base64,[A-Za-z0-9+/=]+$'))
+                 || (request.resource.data.kind == 'audio'
+                     && request.resource.data.mimeType in ['audio/webm','audio/ogg','audio/mpeg','audio/mp4'])
+                 || (request.resource.data.kind == 'file'
+                     && request.resource.data.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']))
+               && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4|application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$'))
             || validDirectStorageMedia());
         allow delete: if participant() && resource.data.authorId == request.auth.uid;
         allow update: if false;
