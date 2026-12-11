@@ -244,7 +244,7 @@ service cloud.firestore {
                       && validPhotoData(fields.mediaData) && fields.mediaData.size() > 0)
                   || (fields.kind == 'file'
                       && fields.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']
-                      && fields.mediaData.matches('^data:(application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$'))));
+                      && fields.mediaData.matches('^data:(application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$')))));
         }
         allow read: if signedIn()
           && (!parentChannel().keys().hasAny(['bannedUsers']) || !(request.auth.uid in parentChannel().bannedUsers))
