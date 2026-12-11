@@ -3,6 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function validPhotoData(value) { return value is string && value.size() <= 240000 && (value == '' || value.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')); }
     function follows(a, b) { return exists(/databases/$(database)/documents/follows/$(a + '_' + b)); }
     function notBlocked(a, b) {
       return !exists(/databases/$(database)/documents/blocks/$(a + '_' + b))
@@ -13,10 +14,11 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if self(uid)
-        && request.resource.data.keys().hasOnly(['displayName','handle','about','updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName','handle','about','photoData','updatedAt'])
         && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 32
         && request.resource.data.handle is string && request.resource.data.handle.size() <= 24
-        && (!request.resource.data.keys().hasAny(['about']) || (request.resource.data.about is string && request.resource.data.about.size() <= 160));
+        && (!request.resource.data.keys().hasAny(['about']) || (request.resource.data.about is string && request.resource.data.about.size() <= 160))
+        && (!request.resource.data.keys().hasAny(['photoData']) || validPhotoData(request.resource.data.photoData));
       allow delete: if false;
       match /saved/{postId} {
         allow read: if self(uid);
@@ -112,6 +114,7 @@ service cloud.firestore {
         let invitePath = /databases/$(database)/documents/channelInvites/$(request.resource.data.acceptedInviteToken);
         return signedIn() && resource.data.visibility == 'private'
           && !(request.auth.uid in resource.data.members)
+          && (!resource.data.keys().hasAny(['bannedUsers']) || !(request.auth.uid in resource.data.bannedUsers))
           && request.auth.uid in request.resource.data.members
           && request.resource.data.members.hasAll(resource.data.members)
           && request.resource.data.members.size() == resource.data.members.size() + 1
@@ -126,23 +129,60 @@ service cloud.firestore {
       }
       function validChannelEdit() {
         return signedIn() && resource.data.ownerId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','photoData','updatedAt'])
           && request.resource.data.name is string && request.resource.data.name.size() >= 2
           && request.resource.data.name.size() <= 40
           && request.resource.data.description is string && request.resource.data.description.size() <= 280
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoData']) || validPhotoData(request.resource.data.photoData))
           && request.resource.data.updatedAt == request.time;
+      }
+      function validPublicJoin() {
+        return signedIn() && resource.data.visibility == 'public'
+          && resource.data.members is list
+          && !(request.auth.uid in resource.data.members)
+          && (!resource.data.keys().hasAny(['bannedUsers']) || !(request.auth.uid in resource.data.bannedUsers))
+          && request.auth.uid in request.resource.data.members
+          && request.resource.data.members.hasAll(resource.data.members)
+          && request.resource.data.members.size() == resource.data.members.size() + 1
+          && request.resource.data.members.size() <= 500
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+      }
+      function validChannelManagement() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return signedIn() && resource.data.ownerId == request.auth.uid
+          && changed.hasOnly(['updatedAt','reactionMode','welcomeEnabled','welcomeMessage','admins','bannedUsers','members','communityGroupId'])
+          && request.resource.data.updatedAt == request.time
+          && request.auth.uid in request.resource.data.members
+          && (!changed.hasAny(['reactionMode']) || request.resource.data.reactionMode in ['all','subscribers','none'])
+          && (!changed.hasAny(['welcomeEnabled']) || request.resource.data.welcomeEnabled is bool)
+          && (!changed.hasAny(['welcomeMessage']) || (request.resource.data.welcomeMessage is string && request.resource.data.welcomeMessage.size() <= 200))
+          && (!changed.hasAny(['admins']) || (request.resource.data.admins is list && request.resource.data.admins.size() <= 50
+            && request.resource.data.admins.hasAll([request.auth.uid]) && request.resource.data.members.hasAll(request.resource.data.admins)))
+          && (!changed.hasAny(['bannedUsers']) || (request.resource.data.bannedUsers is list && request.resource.data.bannedUsers.size() <= 500))
+          && (!changed.hasAny(['members']) || (request.resource.data.members is list && request.resource.data.members.size() <= 500
+            && resource.data.members.hasAll(request.resource.data.members)
+            && (!request.resource.data.keys().hasAny(['bannedUsers']) || !request.resource.data.members.hasAny(request.resource.data.bannedUsers))))
+          && (!changed.hasAny(['communityGroupId']) || (request.resource.data.communityGroupId is string && request.resource.data.communityGroupId.size() <= 128 && (request.resource.data.communityGroupId == '' || (exists(/databases/$(database)/documents/groups/$(request.resource.data.communityGroupId)) && get(/databases/$(database)/documents/groups/$(request.resource.data.communityGroupId)).data.creatorId == request.auth.uid && request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.communityGroupId)).data.members))));
       }
       allow read: if signedIn() && (resource.data.visibility == 'public'
         || resource.data.ownerId == request.auth.uid || channelMember());
       allow create: if signedIn()
         && request.resource.data.keys().hasAll(['name','description','ownerId','ownerName','visibility','slug','members','createdAt','updatedAt','lastMessage'])
-        && request.resource.data.keys().hasOnly(['name','description','ownerId','ownerName','visibility','slug','members','createdAt','updatedAt','lastMessage','inviteToken'])
+        && request.resource.data.keys().hasOnly(['name','description','ownerId','ownerName','visibility','slug','members','admins','bannedUsers','reactionMode','welcomeEnabled','welcomeMessage','communityGroupId','photoData','createdAt','updatedAt','lastMessage','inviteToken'])
         && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 40
         && request.resource.data.description is string && request.resource.data.description.size() <= 280
+        && (!request.resource.data.keys().hasAny(['photoData']) || validPhotoData(request.resource.data.photoData))
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 32
         && request.resource.data.visibility in ['public','private']
         && request.resource.data.members is list && request.resource.data.members == [request.auth.uid]
+        && (!request.resource.data.keys().hasAny(['admins']) || (request.resource.data.admins is list && request.resource.data.admins == [request.auth.uid]))
+        && (!request.resource.data.keys().hasAny(['bannedUsers']) || (request.resource.data.bannedUsers is list && request.resource.data.bannedUsers.size() == 0))
+        && (!request.resource.data.keys().hasAny(['reactionMode']) || request.resource.data.reactionMode in ['all','subscribers','none'])
+        && (!request.resource.data.keys().hasAny(['welcomeEnabled']) || request.resource.data.welcomeEnabled is bool)
+        && (!request.resource.data.keys().hasAny(['welcomeMessage']) || (request.resource.data.welcomeMessage is string && request.resource.data.welcomeMessage.size() <= 200))
+        && (!request.resource.data.keys().hasAny(['communityGroupId']) || request.resource.data.communityGroupId == '')
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
         && request.resource.data.lastMessage == ''
         && ((request.resource.data.visibility == 'public'
@@ -159,22 +199,63 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','lastMessage'])
           && request.resource.data.lastMessage is string && request.resource.data.lastMessage.size() <= 80
           && request.resource.data.updatedAt == request.time)
-        || validInviteJoin()
-        || validChannelEdit();
-      allow delete: if false;
+        || validChannelManagement()
+        || validPublicJoin()
+        || validChannelEdit()
+        || validInviteJoin();
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
 
       match /posts/{postId} {
         function parentChannel() { return get(/databases/$(database)/documents/channels/$(channelId)).data; }
-        allow read: if signedIn() && (parentChannel().visibility == 'public'
-          || request.auth.uid == parentChannel().ownerId
-          || (parentChannel().members is list && request.auth.uid in parentChannel().members));
-        allow create: if signedIn() && request.auth.uid == parentChannel().ownerId
+        allow read: if signedIn()
+          && (!parentChannel().keys().hasAny(['bannedUsers']) || !(request.auth.uid in parentChannel().bannedUsers))
+          && (parentChannel().visibility == 'public'
+            || request.auth.uid == parentChannel().ownerId
+            || (parentChannel().members is list && request.auth.uid in parentChannel().members));
+        allow create: if signedIn() && (request.auth.uid == parentChannel().ownerId
+          || (parentChannel().keys().hasAny(['admins']) && request.auth.uid in parentChannel().admins))
           && request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt'])
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 32
           && request.resource.data.text is string && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000 && request.resource.data.createdAt == request.time;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == parentChannel().ownerId;
+        match /reactions/{userId} {
+          function reactionChannel() { return get(/databases/$(database)/documents/channels/$(channelId)).data; }
+          function canReact() {
+            let channel = reactionChannel();
+            return signedIn() && userId == request.auth.uid
+              && (!channel.keys().hasAny(['bannedUsers']) || !(request.auth.uid in channel.bannedUsers))
+              && (channel.visibility == 'public' || request.auth.uid == channel.ownerId
+                || (channel.members is list && request.auth.uid in channel.members))
+              && ((!channel.keys().hasAny(['reactionMode']) || channel.reactionMode == 'all')
+                || (channel.reactionMode == 'subscribers'
+                  && (request.auth.uid == channel.ownerId || (channel.members is list && request.auth.uid in channel.members))));
+          }
+          allow read: if signedIn() && (request.auth.uid == reactionChannel().ownerId
+            || (userId == request.auth.uid
+              && (!reactionChannel().keys().hasAny(['bannedUsers']) || !(request.auth.uid in reactionChannel().bannedUsers))
+              && (reactionChannel().visibility == 'public' || (reactionChannel().members is list && request.auth.uid in reactionChannel().members))));
+          allow create: if canReact()
+            && request.resource.data.keys().hasOnly(['uid','emoji','createdAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.emoji == '👍'
+            && request.resource.data.createdAt == request.time;
+          allow delete: if signedIn() && (userId == request.auth.uid || request.auth.uid == reactionChannel().ownerId);
+          allow update: if false;
+        }
+      }
+      match /actions/{actionId} {
+        function channelOwner() { return signedIn() && get(/databases/$(database)/documents/channels/$(channelId)).data.ownerId == request.auth.uid; }
+        allow read: if channelOwner();
+        allow create: if channelOwner()
+          && request.resource.data.keys().hasOnly(['actorId','action','createdAt'])
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.action is string && request.resource.data.action.size() <= 80
+          && request.resource.data.createdAt == request.time;
+        allow delete: if channelOwner();
+        allow update: if false;
       }
     }
 
@@ -188,7 +269,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/channels/$(request.resource.data.channelId)).data.ownerId == request.auth.uid
         && getAfter(/databases/$(database)/documents/channels/$(request.resource.data.channelId)).data.visibility == 'private'
         && getAfter(/databases/$(database)/documents/channels/$(request.resource.data.channelId)).data.inviteToken == token;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 
     match /groups/{groupId} {
