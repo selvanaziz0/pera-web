@@ -79,6 +79,7 @@ function isInlinePhoto(value){return typeof value==='string'&&value.length<=2400
 function avatarMarkup(photoData,fallback,className='avatar'){return `<div class="${className}">${isInlinePhoto(photoData)?`<img src="${esc(photoData)}" alt="">`:esc(fallback||'P')}</div>`}
 function setAvatarContent(node,photoData,fallback){if(!node)return;if(isInlinePhoto(photoData))node.innerHTML=`<img src="${esc(photoData)}" alt="">`;else node.textContent=fallback||'P'}
 function setPhotoPreview(id,photoData){const preview=$(id);if(!preview)return;preview.hidden=!isInlinePhoto(photoData);if(preview.hidden)preview.removeAttribute('src');else preview.src=photoData}
+function showPhotoPreviewFromInput(input,previewId,removeId){const photoData=input?.dataset?.photoData||'';setPhotoPreview(previewId,photoData);const remove=$(removeId);if(remove)remove.hidden=!isInlinePhoto(photoData)}
 async function compressInlinePhoto(file){
  const validType=typeof file?.type==='string'&&file.type.startsWith('image/'),validName=/\.(?:avif|bmp|gif|jpe?g|png|webp)$/i.test(file?.name||'');
  if(!file||(!validType&&!validName)||file.size>52428800)throw new Error('photo');
