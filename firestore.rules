@@ -148,6 +148,25 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','updatedAt'])
           && request.resource.data.updatedAt == request.time;
       }
+      function validChannelLeave() {
+        let oldMembers = resource.data.members;
+        let newMembers = request.resource.data.members;
+        let oldAdmins = resource.data.get('admins', []);
+        let newAdmins = request.resource.data.get('admins', []);
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return signedIn()
+          && resource.data.ownerId != request.auth.uid
+          && oldMembers is list && request.auth.uid in oldMembers
+          && newMembers is list && !(request.auth.uid in newMembers)
+          && oldMembers.hasAll(newMembers)
+          && newMembers.size() == oldMembers.size() - 1
+          && oldAdmins is list && newAdmins is list
+          && oldAdmins.hasAll(newAdmins)
+          && !(request.auth.uid in newAdmins)
+          && newAdmins.size() == oldAdmins.size() - (request.auth.uid in oldAdmins ? 1 : 0)
+          && changed.hasOnly(['members','admins','updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+      }
       function validChannelManagement() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return signedIn() && resource.data.ownerId == request.auth.uid
@@ -202,11 +221,31 @@ service cloud.firestore {
         || validChannelManagement()
         || validPublicJoin()
         || validChannelEdit()
-        || validInviteJoin();
+        || validInviteJoin()
+        || validChannelLeave();
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
 
       match /posts/{postId} {
         function parentChannel() { return get(/databases/$(database)/documents/channels/$(channelId)).data; }
+        function validChannelPost() {
+          let fields = request.resource.data;
+          return fields.keys().hasAll(['authorId','authorName','text','createdAt'])
+            && fields.keys().hasOnly(['authorId','authorName','text','createdAt','kind','mediaData','mimeType','fileName'])
+            && fields.authorId == request.auth.uid
+            && fields.authorName is string && fields.authorName.size() <= 32
+            && fields.text is string && fields.text.size() <= 1000
+            && fields.createdAt == request.time
+            && ((fields.keys().hasOnly(['authorId','authorName','text','createdAt']) && fields.text.size() > 0)
+              || (fields.keys().hasAll(['kind','mediaData','mimeType','fileName'])
+                && fields.kind in ['image','file']
+                && fields.mediaData is string && fields.mediaData.size() <= 240000
+                && fields.fileName is string && fields.fileName.size() <= 120
+                && ((fields.kind == 'image' && fields.mimeType == 'image/jpeg'
+                      && validPhotoData(fields.mediaData) && fields.mediaData.size() > 0)
+                  || (fields.kind == 'file'
+                      && fields.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']
+                      && fields.mediaData.matches('^data:(application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$'))));
+        }
         allow read: if signedIn()
           && (!parentChannel().keys().hasAny(['bannedUsers']) || !(request.auth.uid in parentChannel().bannedUsers))
           && (parentChannel().visibility == 'public'
@@ -214,11 +253,7 @@ service cloud.firestore {
             || (parentChannel().members is list && request.auth.uid in parentChannel().members));
         allow create: if signedIn() && (request.auth.uid == parentChannel().ownerId
           || (parentChannel().keys().hasAny(['admins']) && request.auth.uid in parentChannel().admins))
-          && request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt'])
-          && request.resource.data.authorId == request.auth.uid
-          && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 32
-          && request.resource.data.text is string && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 1000 && request.resource.data.createdAt == request.time;
+          && validChannelPost();
         allow update: if false;
         allow delete: if signedIn() && request.auth.uid == parentChannel().ownerId;
         match /reactions/{userId} {
