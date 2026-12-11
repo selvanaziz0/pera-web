@@ -497,7 +497,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=25').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=26').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 
