@@ -148,6 +148,7 @@ async function prepareChannelAttachment(input){
  const file=input.files?.[0];if(!file)return;
  try{
   if(input.id==='channel-post-photo-input'){
+   if(file.size>2097152)throw new Error('photo-file-size');
    const data=await compressInlinePhoto(file);
    pendingChannelAttachment={kind:'image',mediaData:data,mimeType:'image/jpeg',fileName:file.name.slice(0,120)||'photo.jpg'};
   }else{
@@ -158,7 +159,7 @@ async function prepareChannelAttachment(input){
    pendingChannelAttachment={kind:'file',mediaData:data,mimeType:file.type,fileName:file.name.slice(0,120)||'file'};
   }
   renderChannelAttachmentPreview()
- }catch(error){console.warn('Kanal eki hazırlanamadı',error);toast(tr(error.message==='file-size'?'channel_attachment_size_error':'channel_attachment_error'))}
+ }catch(error){console.warn('Kanal eki hazırlanamadı',error);toast(tr(error.message==='file-size'?'channel_attachment_size_error':error.message==='photo-file-size'?'channel_photo_size_error':'channel_attachment_error'))}
  finally{input.value=''}
 }
 document.addEventListener('change',event=>{const input=event.target;if(input.matches('#channel-post-file-input,#channel-post-photo-input'))prepareChannelAttachment(input)});
