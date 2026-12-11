@@ -263,10 +263,10 @@ function showChatPane(peer){
   const renderVersion=++chatRenderVersion;
   unsubChat=onSnapshot(query(messageCollection,orderBy('createdAt','desc'),limit(40)),snap=>{
    const rows=snap.docs.slice().reverse().map(d=>{
-    const m=d.data(),mine=m.authorId===me.uid,label=peer.group&&!mine?`<div class="chat-author">${esc(m.authorName||tr('user'))}</div>`:'';
+    const m=d.data(),mine=m.authorId===me.uid;
      const source=m.mediaData||'',fileName=esc(m.fileName||tr('file_label')),media=m.storagePath?`<button class="${m.kind==='file'?'chat-file-load':'chat-media-load'}" type="button" data-load-chat-media data-media-kind="${esc(m.kind)}" data-media-path="${esc(m.storagePath)}" data-media-name="${fileName}">${m.kind==='file'?`📎 ${fileName}`:tr('load_media')}</button>`:m.kind==='image'?`<img class="chat-media" src="${esc(source)}" alt="${tr('sent_photo')}">`:m.kind==='video'?`<video class="chat-media" src="${esc(source)}" controls playsinline></video>`:m.kind==='audio'?`<audio class="chat-audio" src="${esc(source)}" controls></audio>`:m.kind==='file'?`<a class="chat-file-download" href="${esc(source)}" download="${fileName}">📎 ${fileName} · ${tr('download_file')}</a>`:'';
     const content=m.kind?media:esc(m.text||'');
-     return `<div class="chat-bubble ${mine?'mine':''}">${label}${content}<div class="chat-time">${m.kind?tr(m.kind==='file'?'file_label':m.kind==='audio'?'audio_message':m.kind==='video'?'video_message':'photo_message'):''} ${esc(timeVal(m.createdAt))}</div></div>`;
+     return `<div class="chat-bubble ${mine?'mine':''}">${content}<div class="chat-time">${m.kind?tr(m.kind==='file'?'file_label':m.kind==='audio'?'audio_message':m.kind==='video'?'video_message':'photo_message'):''} ${esc(timeVal(m.createdAt))}</div></div>`;
    });
    if(renderVersion!==chatRenderVersion||chatPeer!==peer)return;
    $('#chat-thread').innerHTML=rows.join('')||`<p class="empty">${tr('start_chat')}</p>`;$('#chat-thread').scrollTop=$('#chat-thread').scrollHeight;
