@@ -349,7 +349,7 @@ document.addEventListener('click',async e=>{
  if(e.target.closest('#new-message')){if(!people.length)await loadPeople();$('#discover-people').innerHTML=people.map(u=>personRow(u,true)).join('')||`<p class="empty">${tr('no_people')}</p>`;go('search');return}
  if(e.target.closest('#new-group')||e.target.closest('#contacts-new-group')){if(!people.length)await loadPeople();await renderGroupCandidates();$('#create-group-modal').classList.add('open');return}
  if(e.target.closest('#contacts-new-channel')){openChannelCreator();return}
- if(e.target.closest('#create-channel')){await createChannel();return}
+ if(e.target.closest('#create-channel')){if(editingChannel)await saveChannelEdits();else await createChannel();return}
  if(e.target.closest('#publish-channel-post')){if(!activeChannel||(activeChannel.ownerId!==me?.uid&&!(activeChannel.admins||[]).includes(me?.uid)))return;const text=$('#channel-post-input').value.trim();if(!text||text.length>1000)return;try{await addDoc(collection(db,'channels',activeChannel.id,'posts'),{authorId:me.uid,authorName:name(me),text,createdAt:serverTimestamp()});await updateDoc(doc(db,'channels',activeChannel.id),{lastMessage:text.slice(0,80),updatedAt:serverTimestamp()});$('#channel-post-input').value=''}catch(error){console.warn('Kanal gönderisi paylaşılamadı',error);toast(tr('channel_post_error'))}return}
  const openChannelButton=e.target.closest('[data-open-channel]');if(openChannelButton){await openChannel(openChannelButton.dataset.openChannel);return}
  
