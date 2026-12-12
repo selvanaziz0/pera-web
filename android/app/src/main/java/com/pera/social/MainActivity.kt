@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     assetLoader.shouldInterceptRequest(Uri.parse(url))
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.host != appDomain || !request.url.encodedPath.startsWith("/assets/")
+                    request.url.host != appDomain || request.url.encodedPath?.startsWith("/assets/") != true
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
