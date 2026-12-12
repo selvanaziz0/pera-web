@@ -1,9 +1,9 @@
-import './i18n.js?v=21';
+import './i18n.js?v=22';
 import { getLegalDocument } from './legal.js?v=1';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  onAuthStateChanged, signOut, updateProfile
+  onAuthStateChanged, signOut, updateProfile, sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore, collection, query, orderBy, onSnapshot, addDoc,
@@ -260,7 +260,38 @@ function setAuthMode(mode) {
   document.querySelector('#auth-submit').textContent = create ? t('create_account') : t('sign_in');
   document.querySelector('#auth-switch-text').innerHTML = create
     ? `${t('already_have_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('sign_in')}</b></button>`
-    : `${t('no_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('create_account')}</b></button>`;
+    : `${t('no_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('create_account')}</b></button><button class="forgot-password-link" id="forgot-password" type="button">${t('forgot_password')}</button>`;
+}
+
+
+async function requestPasswordReset() {
+  const emailInput = document.querySelector('#auth-email');
+  const errorBox = document.querySelector('#auth-error');
+  const button = document.querySelector('#forgot-password');
+  const t = key => window.PeraI18n?.t(key) || key;
+  const email = emailInput.value.trim();
+  errorBox.textContent = '';
+  errorBox.hidden = true;
+  if (!email || !emailInput.checkValidity()) {
+    errorBox.textContent = t('forgot_password_enter_email');
+    errorBox.hidden = false;
+    emailInput.focus();
+    return;
+  }
+  if (button) button.disabled = true;
+  try {
+    await sendPasswordResetEmail(auth, email);
+    errorBox.textContent = t('password_reset_sent');
+    errorBox.hidden = false;
+  } catch (error) {
+    console.warn('Parola sıfırlama bağlantısı gönderilemedi:', error);
+    errorBox.textContent = ['auth/user-not-found', 'auth/email-not-found'].includes(error.code)
+      ? t('password_reset_sent')
+      : friendlyError(error);
+    errorBox.hidden = false;
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
 }
 
 function openCreate() {
@@ -336,6 +367,7 @@ document.addEventListener('click', async event => {
   if (event.target.closest('[data-action="create"]')) { openCreate(); return; }
   if (event.target.closest('[data-login]')) { openAuth('login'); return; }
   if (event.target.closest('#rail-auth')) { openAuth(); return; }
+  if (event.target.closest('#forgot-password')) { await requestPasswordReset(); return; }
   if (event.target.closest('#auth-switch')) { setAuthMode(authMode === 'login' ? 'signup' : 'login'); return; }
   const legalButton = event.target.closest('[data-legal]');
   if (legalButton) { renderLegalDocument(legalButton.dataset.legal); return; }
@@ -502,7 +534,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=41').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=42').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 
