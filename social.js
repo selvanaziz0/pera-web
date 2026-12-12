@@ -286,7 +286,7 @@ async function respondToGroupInvite(inviteId,accept){
   const batch=writeBatch(db);batch.update(inviteRef,{status:'accepted',respondedAt:serverTimestamp()});batch.update(groupRef,{members:[...members,me.uid],updatedAt:serverTimestamp()});batch.set(doc(groupRef,'members',me.uid),{uid:me.uid,groupId:invite.groupId,role:'member',joinedAt:serverTimestamp()});await batch.commit();
  }catch(error){console.warn('Grup daveti yanıtlanamadı',error);toast(tr('group_invite_error'))}
 }
-function renderChatThread(content){const thread=$('#chat-thread'),initial=thread.dataset.chatReady!=='true',follow=!initial&&thread.scrollHeight-thread.scrollTop-thread.clientHeight<64;thread.innerHTML=content;thread.dataset.chatReady='true';if(initial)thread.scrollTop=0;else if(follow)thread.scrollTop=thread.scrollHeight}
+function renderChatThread(content){const thread=$('#chat-thread'),initial=thread.dataset.chatReady!=='true';thread.innerHTML=content;thread.dataset.chatReady='true';if(initial)thread.scrollTop=0;else thread.scrollTop=thread.scrollHeight}
 function showChatPane(peer){
  mediaObjectUrls.forEach(url=>URL.revokeObjectURL(url));mediaObjectUrls=[];
  chatPeer=peer;$('#messages-layout').classList.add('chat-open');$('#chat-empty').hidden=true;$('#chat-view').style.display='flex';renderCommunityChannels(peer.group?peer.groupId:'');
