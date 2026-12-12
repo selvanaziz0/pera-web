@@ -6,7 +6,11 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,6 +18,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceResponse
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
@@ -21,11 +27,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import com.google.android.libraries.ads.mobile.sdk.MobileAds
+import com.google.android.libraries.ads.mobile.sdk.banner.AdSize
+import com.google.android.libraries.ads.mobile.sdk.banner.AdView
+import com.google.android.libraries.ads.mobile.sdk.banner.BannerAd
+import com.google.android.libraries.ads.mobile.sdk.banner.BannerAdRequest
+import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
+import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
+import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var pendingWebPermission: PermissionRequest? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var adContainer: FrameLayout? = null
+    private var bannerAdView: AdView? = null
+    private var adsInitialized = false
+    private var adLoadAttempted = false
+    private var bannerLoaded = false
+    private var bannerRequestedVisible = false
     private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
 
@@ -72,6 +92,32 @@ class MainActivity : ComponentActivity() {
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.host != appDomain || request.url.encodedPath?.startsWith("/assets/") != true
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    val pageUri = Uri.parse(url)
+                    if (pageUri.host != appDomain || pageUri.path?.startsWith("/assets/") != true) return
+                    view.evaluateJavascript(
+                        """
+                        (function() {
+                          if (window.__peraAdTimer) clearInterval(window.__peraAdTimer);
+                          function updatePeraAd() {
+                            var messages = document.querySelector('#page-messages');
+                            var layout = document.querySelector('#messages-layout');
+                            var inChat = document.body.classList.contains('chat-open') || !!(layout && layout.classList.contains('chat-open'));
+                            var modalOpen = !!document.querySelector('.modal-backdrop.open');
+                            var typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+                            var visible = !!(messages && messages.classList.contains('active') && !inChat && !modalOpen && !typing);
+                            if (window.PeraAds) window.PeraAds.setBannerVisible(visible);
+                          }
+                          updatePeraAd();
+                          window.__peraAdTimer = setInterval(updatePeraAd, 500);
+                          document.addEventListener('focusin', updatePeraAd);
+                          document.addEventListener('focusout', function() { setTimeout(updatePeraAd, 120); });
+                        })();
+                        """.trimIndent(), null
+                    )
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
@@ -117,9 +163,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            addJavascriptInterface(PeraAdsBridge(), "PeraAds")
         }
         webView = browser
-        setContentView(browser)
+        adContainer = FrameLayout(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val appLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(browser, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(adContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(appLayout)
+        initializeAds()
 
         val appUrl = "https://$appDomain/assets/pera/app.html"
         if (savedInstanceState == null) browser.loadUrl(appUrl) else browser.restoreState(savedInstanceState)
@@ -165,9 +222,77 @@ class MainActivity : ComponentActivity() {
         pendingWebPermission = null
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        bannerAdView?.let { ad ->
+            (ad.parent as? ViewGroup)?.removeView(ad)
+            ad.destroy()
+        }
+        bannerAdView = null
+        adContainer = null
         webView?.apply { stopLoading(); destroy() }
         webView = null
         super.onDestroy()
+    }
+
+    private inner class PeraAdsBridge {
+        @JavascriptInterface
+        fun setBannerVisible(visible: Boolean) {
+            runOnUiThread { updateBannerVisibility(visible) }
+        }
+    }
+
+    private fun initializeAds() {
+        if (BuildConfig.ADMOB_APP_ID.isBlank() || BuildConfig.ADMOB_BANNER_UNIT_ID.isBlank()) return
+        Thread {
+            try {
+                MobileAds.initialize(
+                    this,
+                    InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build()
+                ) {
+                    runOnUiThread {
+                        adsInitialized = true
+                        if (bannerRequestedVisible) loadBannerAd()
+                    }
+                }
+            } catch (error: Exception) {
+                Log.w("PeraAds", "Ad SDK could not initialize", error)
+            }
+        }.start()
+    }
+
+    private fun updateBannerVisibility(visible: Boolean) {
+        bannerRequestedVisible = visible
+        if (!visible) {
+            adContainer?.visibility = View.GONE
+            return
+        }
+        if (!adsInitialized) return
+        if (!adLoadAttempted) loadBannerAd()
+        adContainer?.visibility = if (bannerLoaded) View.VISIBLE else View.GONE
+    }
+
+    private fun loadBannerAd() {
+        val container = adContainer ?: return
+        if (adLoadAttempted) return
+        adLoadAttempted = true
+        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val adSize = AdSize.getLargeAnchoredAdaptiveBannerAdSize(this, widthDp)
+        val adView = AdView(this)
+        bannerAdView = adView
+        container.addView(adView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        val request = BannerAdRequest.Builder(BuildConfig.ADMOB_BANNER_UNIT_ID, adSize).build()
+        adView.loadAd(request, object : AdLoadCallback<BannerAd> {
+            override fun onAdLoaded(ad: BannerAd) {
+                runOnUiThread {
+                    bannerLoaded = true
+                    container.visibility = if (bannerRequestedVisible) View.VISIBLE else View.GONE
+                }
+            }
+
+            override fun onAdFailedToLoad(adError: LoadAdError) {
+                Log.d("PeraAds", "Banner not available: $adError")
+                runOnUiThread { container.visibility = View.GONE }
+            }
+        })
     }
 }
 
