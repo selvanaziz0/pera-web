@@ -201,8 +201,8 @@ async function renderChannelPosts(channel){
  memberBar.hidden=canPublish||!(channel.members||[]).includes(me.uid);
  const postRef=collection(db,'channels',channel.id,'posts');
  unsubChannelPosts=onSnapshot(query(postRef,orderBy('createdAt','desc'),limit(50)),snap=>{
-  root.innerHTML=snap.docs.map(item=>{const post=item.data();const media=post.kind==='image'&&isInlinePhoto(post.mediaData)?`<img class="channel-post-media" data-media-name="${esc(post.fileName||tr('channel_photo'))}" src="${esc(post.mediaData)}" alt="${esc(post.fileName||tr('channel_photo'))}" style="display:block;max-width:100%;max-height:360px;margin-top:8px;border-radius:10px;object-fit:contain">`:post.kind==='file'&&typeof post.mediaData==='string'?`<a href="${esc(post.mediaData)}" download="${esc(post.fileName||'file')}" style="display:inline-block;margin-top:8px;color:var(--accent)">📎 ${esc(post.fileName||tr('channel_attachment'))}</a>`:'';const remove=canDeletePosts?`<button type="button" class="channel-post-delete" data-channel-post-delete="${esc(item.id)}" aria-label="${tr('delete_channel_post')}" title="${tr('delete_channel_post')}">🗑</button>`:'';return `<article class="channel-post">${esc(post.text||'')}${media}<div class="channel-post-footer"><small>${esc(post.authorName||channel.ownerName||'Pera')} · ${esc(timeVal(post.createdAt))}</small>${remove}</div></article>`}).join('')||`<p class="empty">${tr('no_messages')}</p>`;
-  filterChannelPosts($('#channel-post-search')?.value||'')
+  root.innerHTML=snap.docs.slice().reverse().map(item=>{const post=item.data();const media=post.kind==='image'&&isInlinePhoto(post.mediaData)?`<img class="channel-post-media" data-media-name="${esc(post.fileName||tr('channel_photo'))}" src="${esc(post.mediaData)}" alt="${esc(post.fileName||tr('channel_photo'))}" style="display:block;max-width:100%;max-height:360px;margin-top:8px;border-radius:10px;object-fit:contain">`:post.kind==='file'&&typeof post.mediaData==='string'?`<a href="${esc(post.mediaData)}" download="${esc(post.fileName||'file')}" style="display:inline-block;margin-top:8px;color:var(--accent)">📎 ${esc(post.fileName||tr('channel_attachment'))}</a>`:'';const remove=canDeletePosts?`<button type="button" class="channel-post-delete" data-channel-post-delete="${esc(item.id)}" aria-label="${tr('delete_channel_post')}" title="${tr('delete_channel_post')}">🗑</button>`:'';return `<article class="channel-post">${esc(post.text||'')}${media}<div class="channel-post-footer"><small>${esc(post.authorName||channel.ownerName||'Pera')} · ${esc(timeVal(post.createdAt))}</small>${remove}</div></article>`}).join('')||`<p class="empty">${tr('no_messages')}</p>`;
+  filterChannelPosts($('#channel-post-search')?.value||'');root.scrollTop=root.scrollHeight
  },()=>{root.innerHTML=`<p class="empty">${tr('channel_posts_error')}</p>`})
 }
 $('#channel-post-search')?.addEventListener('input',event=>filterChannelPosts(event.target.value));
@@ -311,7 +311,7 @@ async function respondToGroupInvite(inviteId,accept){
   const batch=writeBatch(db);batch.update(inviteRef,{status:'accepted',respondedAt:serverTimestamp()});batch.update(groupRef,{members:[...members,me.uid],updatedAt:serverTimestamp()});batch.set(doc(groupRef,'members',me.uid),{uid:me.uid,groupId:invite.groupId,role:'member',joinedAt:serverTimestamp()});await batch.commit();groupConversations=[...groupConversations.filter(group=>group.id!==invite.groupId),{id:invite.groupId,...groupSnap.data(),members:[...members,me.uid],updatedAt:Timestamp.now()}];renderConversationList().catch(()=>{});
  }catch(error){console.warn('Grup daveti yanıtlanamadı',error);toast(tr('group_invite_error'))}
 }
-function renderChatThread(content){const thread=$('#chat-thread'),initial=thread.dataset.chatReady!=='true';thread.innerHTML=content;thread.dataset.chatReady='true';if(initial)thread.scrollTop=0;else thread.scrollTop=thread.scrollHeight}
+function renderChatThread(content){const thread=$('#chat-thread');thread.innerHTML=content;thread.dataset.chatReady='true';thread.scrollTop=thread.scrollHeight}
 function showChatPane(peer){
  mediaObjectUrls.forEach(url=>URL.revokeObjectURL(url));mediaObjectUrls=[];
  chatPeer=peer;$('#messages-layout').classList.add('chat-open');$('#chat-empty').hidden=true;$('#chat-view').style.display='flex';renderCommunityChannels(peer.group?peer.groupId:'');
@@ -337,7 +337,9 @@ function showChatPane(peer){
 async function openChat(uid){
  if(!needLogin())return;
  if(activeCallId&&chatPeer?.uid!==uid){toast(tr('finish_call_first'));return}
- const u=people.find(x=>x.uid===uid)||{uid,...(await getDoc(doc(db,'users',uid))).data()};if(!u?.uid)return;
+ const cached=people.find(x=>x.uid===uid);let u=null;
+ try{const userSnap=await getDoc(doc(db,'users',uid));if(userSnap.exists()){u={uid,...userSnap.data()};const index=people.findIndex(item=>item.uid===uid);if(index>=0)people[index]=u;else people.push(u)}}catch(error){console.warn('Profil bilgisi güncellenemedi',error)}
+ u=u||cached;if(!u?.uid)return;
  if(!u.bot)try{await ensureConversation(uid)}catch(error){console.warn('Sohbet açılamadı',error);toast(tr('mutual_follow_required'));return}
  if(!$('#page-messages').classList.contains('active'))go('messages');
  showChatPane({...u,group:false});
