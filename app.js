@@ -24,13 +24,7 @@ const firebaseConfig = {
 const app = getApps()[0] || initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const people = [
-  { name: 'deniz.yilmaz', initial: 'D', place: 'İzmir, Türkiye', color: '#de9d7e' },
-  { name: 'selin.k', initial: 'S', place: 'Kapadokya', color: '#788bc5' },
-  { name: 'mert.oz', initial: 'M', place: 'İstanbul', color: '#67917d' },
-  { name: 'aylin', initial: 'A', place: 'Ankara', color: '#c27f9a' },
-  { name: 'can.g', initial: 'C', place: 'Bursa', color: '#c69754' }
-];
+const people = [];
 const palettes = [
   ['#f1b18a', '#6f7fa4', '☼'], ['#d9856d', '#70516c', '✦'],
   ['#91b5a7', '#536c81', '☁'], ['#c4809a', '#7b639d', '✿'],
@@ -534,7 +528,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=47').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=48').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 

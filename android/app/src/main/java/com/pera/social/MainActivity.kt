@@ -69,6 +69,10 @@ class MainActivity : ComponentActivity() {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
         val appDomain = "pera-web-f5b2b.firebaseapp.com"
+        val liveSiteHost = "selvanaziz0.github.io"
+        val liveAppUrl = "https://$liveSiteHost/pera-web/app.html?refresh=${System.currentTimeMillis()}"
+        val fallbackAppUrl = "https://$appDomain/assets/pera/app.html"
+        var usingLocalFallback = false
         val assetLoader = WebViewAssetLoader.Builder()
             .setDomain(appDomain)
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -90,13 +94,32 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? =
                     assetLoader.shouldInterceptRequest(Uri.parse(url))
 
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.host != appDomain || request.url.encodedPath?.startsWith("/assets/") != true
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val host = request.url.host
+                    val path = request.url.path.orEmpty()
+                    val liveAppPage = host == liveSiteHost && path.startsWith("/pera-web/")
+                    val firebasePage = host == appDomain
+                    return !(liveAppPage || firebasePage)
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame && request.url.host == liveSiteHost && !usingLocalFallback) {
+                        usingLocalFallback = true
+                        view.loadUrl(fallbackAppUrl)
+                    }
+                }
 
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     val pageUri = Uri.parse(url)
-                    if (pageUri.host != appDomain || pageUri.path?.startsWith("/assets/") != true) return
+                    val liveAppPage = pageUri.host == liveSiteHost && pageUri.path?.startsWith("/pera-web/") == true
+                    val localFallbackPage = pageUri.host == appDomain && pageUri.path?.startsWith("/assets/") == true
+                    if (!liveAppPage && !localFallbackPage) return
                     view.evaluateJavascript(
                         """
                         (function() {
@@ -178,8 +201,8 @@ class MainActivity : ComponentActivity() {
         setContentView(appLayout)
         initializeAds()
 
-        val appUrl = "https://$appDomain/assets/pera/app.html"
-        if (savedInstanceState == null) browser.loadUrl(appUrl) else browser.restoreState(savedInstanceState)
+        browser.clearCache(true)
+        browser.loadUrl(liveAppUrl)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
