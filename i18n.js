@@ -106,4 +106,7 @@ Object.assign(messages.ar,{logout_button:'تسجيل الخروج',sign_out_erro
 Object.assign(messages.tr,{forgot_password:'Şifremi unuttum',forgot_password_enter_email:'Sıfırlama bağlantısı için e-posta adresini yaz.',password_reset_sent:'Hesabın varsa parola sıfırlama bağlantısı e-postana gönderildi.'});
 Object.assign(messages.en,{forgot_password:'Forgot password?',forgot_password_enter_email:'Enter your email address to get a reset link.',password_reset_sent:'If an account exists, a password reset link has been sent to your email.'});
 Object.assign(messages.ar,{forgot_password:'نسيت كلمة المرور؟',forgot_password_enter_email:'أدخل بريدك الإلكتروني للحصول على رابط إعادة التعيين.',password_reset_sent:'إذا كان الحساب موجودًا، فقد أُرسل رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.'});
+Object.assign(messages.tr,{channel_list_search_placeholder:'Kanal adı veya açıklama ara',channel_search_empty:'Aramana uygun kanal bulunamadı.'});
+Object.assign(messages.en,{channel_list_search_placeholder:'Search channel name or description',channel_search_empty:'No channels match your search.'});
+Object.assign(messages.ar,{channel_list_search_placeholder:'ابحث باسم القناة أو وصفها',channel_search_empty:'لا توجد قنوات تطابق بحثك.'});
 applyLanguage();
