@@ -103,4 +103,7 @@ Object.assign(messages.ar,{delete_channel_post:'حذف المنشور',confirm_d
 Object.assign(messages.tr,{logout_button:'Oturumu Kapat',sign_out_error:'Oturum kapatılamadı. Tekrar dene.'});
 Object.assign(messages.en,{logout_button:'Log out',sign_out_error:'Could not sign out. Try again.'});
 Object.assign(messages.ar,{logout_button:'تسجيل الخروج',sign_out_error:'تعذر تسجيل الخروج. حاول مرة أخرى.'});
+Object.assign(messages.tr,{forgot_password:'Şifremi unuttum',forgot_password_enter_email:'Sıfırlama bağlantısı için e-posta adresini yaz.',password_reset_sent:'Hesabın varsa parola sıfırlama bağlantısı e-postana gönderildi.'});
+Object.assign(messages.en,{forgot_password:'Forgot password?',forgot_password_enter_email:'Enter your email address to get a reset link.',password_reset_sent:'If an account exists, a password reset link has been sent to your email.'});
+Object.assign(messages.ar,{forgot_password:'نسيت كلمة المرور؟',forgot_password_enter_email:'أدخل بريدك الإلكتروني للحصول على رابط إعادة التعيين.',password_reset_sent:'إذا كان الحساب موجودًا، فقد أُرسل رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.'});
 applyLanguage();
