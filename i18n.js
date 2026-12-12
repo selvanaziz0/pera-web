@@ -100,4 +100,7 @@ Object.assign(messages.ar,{channel_photo_size_error:'يمكن أن يصل حجم
 Object.assign(messages.tr,{delete_channel_post:'Gönderiyi sil',confirm_delete_channel_post:'Bu kanal gönderisini silmek istiyor musun?',channel_post_deleted:'Kanal gönderisi silindi.',channel_post_delete_error:'Kanal gönderisi silinemedi.'});
 Object.assign(messages.en,{delete_channel_post:'Delete post',confirm_delete_channel_post:'Delete this channel post?',channel_post_deleted:'Channel post deleted.',channel_post_delete_error:'Could not delete channel post.'});
 Object.assign(messages.ar,{delete_channel_post:'حذف المنشور',confirm_delete_channel_post:'هل تريد حذف منشور القناة هذا؟',channel_post_deleted:'تم حذف منشور القناة.',channel_post_delete_error:'تعذر حذف منشور القناة.'});
+Object.assign(messages.tr,{logout_button:'Oturumu Kapat',sign_out_error:'Oturum kapatılamadı. Tekrar dene.'});
+Object.assign(messages.en,{logout_button:'Log out',sign_out_error:'Could not sign out. Try again.'});
+Object.assign(messages.ar,{logout_button:'تسجيل الخروج',sign_out_error:'تعذر تسجيل الخروج. حاول مرة أخرى.'});
 applyLanguage();
