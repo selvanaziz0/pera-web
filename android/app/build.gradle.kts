@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseAdMobAppId = providers.gradleProperty("admobAppId").orNull.orEmpty()
+val releaseAdMobBannerUnitId = providers.gradleProperty("admobBannerUnitId").orNull.orEmpty()
+
 android {
     namespace = "com.pera.social"
     compileSdk = 36
@@ -13,6 +16,22 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-3940256099942544~3347511713\"")
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
+        }
+        release {
+            // No live ads ship until an adult-owned AdMob account provides these IDs.
+            buildConfigField("String", "ADMOB_APP_ID", "\"$releaseAdMobAppId\"")
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$releaseAdMobBannerUnitId\"")
+        }
     }
 
     compileOptions {
@@ -31,6 +50,7 @@ kotlin {
 dependencies {
     implementation("androidx.activity:activity-ktx:1.12.2")
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
 }
 
 val webSource = rootProject.projectDir.parentFile.let { root ->
