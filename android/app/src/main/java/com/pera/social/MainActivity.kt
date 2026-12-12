@@ -27,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import androidx.webkit.WebResourceErrorCompat
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
 import com.google.android.libraries.ads.mobile.sdk.banner.AdSize
 import com.google.android.libraries.ads.mobile.sdk.banner.AdView
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
                 override fun onReceivedError(
                     view: WebView,
                     request: WebResourceRequest,
-                    error: android.webkit.WebResourceError
+                    error: WebResourceErrorCompat
                 ) {
                     super.onReceivedError(view, request, error)
                     if (request.isForMainFrame && request.url.host == liveSiteHost && !usingLocalFallback) {
