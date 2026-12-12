@@ -1,4 +1,4 @@
-import './i18n.js?v=20';
+import './i18n.js?v=21';
 import { getLegalDocument } from './legal.js?v=1';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
@@ -64,7 +64,7 @@ function go(page) {
   document.querySelectorAll('[data-page]').forEach(node => node.classList.toggle('active', node.dataset.page === page));
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (page === 'search') renderDiscover(document.querySelector('#search-input').value);
-  if (page === 'profile') renderProfile();
+  if (page === 'profile') { if (currentUser && typeof window.renderPeraProfile === 'function') window.renderPeraProfile(); else renderProfile(); }
 }
 window.go = go;
 window.toast = toast;
@@ -310,6 +310,11 @@ document.querySelector('#swatches').innerHTML = palettes.map((palette, index) =>
 onAuthStateChanged(auth, user => {
   currentUser = user;
   updateAuthUi();
+  const profilePage = document.querySelector('#page-profile');
+  if (profilePage?.classList.contains('active')) {
+    if (user && typeof window.renderPeraProfile === 'function') window.renderPeraProfile();
+    else renderProfile();
+  }
   if (feedUnsubscribe) feedUnsubscribe();
   if (!user) {
     posts = [];
@@ -497,7 +502,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=40').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=41').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 
