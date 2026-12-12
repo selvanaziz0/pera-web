@@ -400,8 +400,14 @@ service cloud.firestore {
           && ((request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt'])
               && request.resource.data.text.size() > 0)
             || validGroupMedia() || validGroupStorageMedia());
+        function validPinUpdate() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','pinnedBy','pinnedAt'])
+            && request.resource.data.pinned is bool
+            && request.resource.data.pinnedBy == request.auth.uid
+            && request.resource.data.pinnedAt == request.time;
+        }
         allow delete: if groupMember() && resource.data.authorId == request.auth.uid;
-        allow update: if false;
+        allow update: if groupMember() && validPinUpdate();
       }
     }
     match /groupInvites/{inviteId} {
@@ -559,8 +565,18 @@ service cloud.firestore {
                      && request.resource.data.mimeType in ['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']))
                && request.resource.data.mediaData.matches('^data:(image/jpeg|image/png|image/webp|video/mp4|video/webm|audio/webm|audio/ogg|audio/mpeg|audio/mp4|application/pdf|text/plain|text/csv|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.ms-powerpoint|application/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/=]+$'))
             || validDirectStorageMedia());
+        function validPinUpdate() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','pinnedBy','pinnedAt'])
+            && request.resource.data.pinned is bool
+            && request.resource.data.pinnedBy == request.auth.uid
+            && request.resource.data.pinnedAt == request.time;
+        }
         allow delete: if participant() && resource.data.authorId == request.auth.uid;
-        allow update: if false;
+        allow update: if participant()
+          && notBlocked(
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[0],
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.members[1])
+          && validPinUpdate();
       }
     }
     match /blocks/{blockId} {
