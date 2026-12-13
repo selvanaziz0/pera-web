@@ -108,12 +108,27 @@ async function deleteAccount(){
  try{
   await runDeleteStep('Şifre doğrulama',()=>reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password)));
   const uid=user.uid;
+  const readOwnedPostActivity=async collectionName=>{
+   try{return await getDocs(query(collectionGroup(db,collectionName),where('authorId','==',uid)))}
+   catch(error){
+    if(error?.code!=='permission-denied')throw error;
+    const allPosts=await getDocs(collection(db,'posts')),ownedDocs=[];
+    for(let index=0;index<allPosts.docs.length;index+=20){
+     const page=allPosts.docs.slice(index,index+20);
+     const results=await Promise.all(page.map(post=>collectionName==='likes'
+      ?getDoc(doc(db,'posts',post.id,'likes',uid))
+      :getDocs(query(collection(db,'posts',post.id,'comments'),where('authorId','==',uid)))));
+     for(const result of results){if(Array.isArray(result.docs))ownedDocs.push(...result.docs);else if(result.exists())ownedDocs.push(result)}
+    }
+    return {docs:ownedDocs};
+   }
+  };
   const [posts,stories,following,comments,likes,notifications,blocks,ownedChannels]=await Promise.all([
    runDeleteStep('Gönderi kayıtlarını okuma',()=>getDocs(query(collection(db,'posts'),where('authorId','==',uid)))),
    runDeleteStep('Hikâye kayıtlarını okuma',()=>getDocs(query(collection(db,'stories'),where('authorId','==',uid)))),
    runDeleteStep('Takip kayıtlarını okuma',()=>getDocs(query(followsRef,where('followerId','==',uid)))),
-   runDeleteStep('Yorum kayıtlarını okuma',()=>getDocs(query(collectionGroup(db,'comments'),where('authorId','==',uid)))),
-   runDeleteStep('Beğeni kayıtlarını okuma',()=>getDocs(query(collectionGroup(db,'likes'),where('authorId','==',uid)))),
+   runDeleteStep('Yorum kayıtlarını okuma',()=>readOwnedPostActivity('comments')),
+   runDeleteStep('Beğeni kayıtlarını okuma',()=>readOwnedPostActivity('likes')),
    runDeleteStep('Bildirim kayıtlarını okuma',()=>getDocs(query(collection(db,'notifications'),where('recipientId','==',uid)))),
    runDeleteStep('Engelleme kayıtlarını okuma',()=>getDocs(query(blocksRef,where('blockerId','==',uid)))),
    runDeleteStep('Sahip olunan kanalları okuma',()=>getDocs(query(collection(db,'channels'),where('ownerId','==',uid))))
