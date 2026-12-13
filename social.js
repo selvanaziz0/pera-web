@@ -5,7 +5,7 @@ import { getStorage, ref as storageRef, uploadBytes, getBlob, deleteObject } fro
 
 const cfg={apiKey:'AIzaSyC43u_aulch4eJ4rNLtR1MhYfWrqxtbPIo',authDomain:'pera-web-f5b2b.firebaseapp.com',databaseURL:'https://pera-web-f5b2b-default-rtdb.firebaseio.com',projectId:'pera-web-f5b2b',storageBucket:'pera-web-f5b2b.firebasestorage.app',messagingSenderId:'435357846561',appId:'1:435357846561:web:6b6cbbe6e86967625aa760',measurementId:'G-X3RFZR29T0'};
 const app=getApps()[0]||initializeApp(cfg), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
-let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubNotifications=null, unsubConversations=[], colorIndex=0,;
+let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubNotifications=null, unsubConversations=[], colorIndex=0;
 let directConversations=[], groupConversations=[], groupInvitations=[], conversationRenderVersion=0, chatRenderVersion=0, communityChannelsRenderVersion=0;
 let channels=[], publicChannels=[], ownedChannels=[], memberChannels=[], unsubChannels=[], activeChannel=null, activeChannelInviteToken='', unsubChannelPosts=null, editingChannel=null, channelSlugEdited=false, channelManageRequestId=0, pendingChannelAttachment=null;
 const settingsKey='pera-settings-v1';
