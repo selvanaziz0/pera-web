@@ -11,14 +11,6 @@ service cloud.firestore {
     }
     function mutual(a, b) { return follows(a,b) && follows(b,a) && notBlocked(a,b); }
 
-    // Account deletion uses collectionGroup queries; restrict each to the signed-in author's own records.
-    match /{path=**}/comments/{commentId} {
-      allow read: if signedIn() && resource.data.authorId == request.auth.uid;
-    }
-    match /{path=**}/likes/{userId} {
-      allow read: if signedIn() && resource.data.authorId == request.auth.uid;
-    }
-
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if self(uid)
@@ -47,18 +39,11 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
       match /likes/{userId} {
-        allow read: if signedIn();
-        allow create: if self(userId) && request.resource.data.keys().hasOnly(['authorId','createdAt']) && request.resource.data.authorId == request.auth.uid;
+        allow read, create, update: if false;
         allow delete: if self(userId);
-        allow update: if false;
       }
       match /comments/{commentId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && request.resource.data.keys().hasAll(['authorId','authorName','text','createdAt'])
-          && request.resource.data.keys().hasOnly(['authorId','authorName','text','createdAt'])
-          && request.resource.data.authorId == request.auth.uid && request.resource.data.text is string
-          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 160;
-        allow update: if false;
+        allow read, create, update: if false;
         allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
       }
     }
@@ -72,35 +57,8 @@ service cloud.firestore {
       allow update: if false;
     }
     match /notifications/{notificationId} {
-      function postOwner(postId) {
-        return get(/databases/$(database)/documents/posts/$(postId)).data.authorId;
-      }
-      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['recipientId','actorId','actorName','postId','postCaption','type','createdAt'])
-        && request.resource.data.recipientId is string
-        && request.resource.data.recipientId != request.auth.uid
-        && request.resource.data.actorId == request.auth.uid
-        && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 32
-        && request.resource.data.postId is string
-        && request.resource.data.postCaption is string && request.resource.data.postCaption.size() <= 280
-        && request.resource.data.createdAt == request.time
-        && postOwner(request.resource.data.postId) == request.resource.data.recipientId
-        && ((request.resource.data.type == 'like'
-              && request.resource.data.keys().hasOnly(['recipientId','actorId','actorName','postId','postCaption','type','createdAt'])
-              && notificationId == 'like_' + request.resource.data.postId + '_' + request.auth.uid
-              && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId)/likes/$(request.auth.uid)))
-          || (request.resource.data.type == 'comment'
-              && request.resource.data.keys().hasOnly(['recipientId','actorId','actorName','postId','postCaption','type','commentId','commentText','createdAt'])
-              && request.resource.data.commentId is string
-              && request.resource.data.commentText is string && request.resource.data.commentText.size() > 0
-              && request.resource.data.commentText.size() <= 160
-              && notificationId == request.resource.data.commentId
-              && exists(/databases/$(database)/documents/posts/$(request.resource.data.postId)/comments/$(request.resource.data.commentId))
-              && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)/comments/$(request.resource.data.commentId)).data.authorId == request.auth.uid
-              && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)/comments/$(request.resource.data.commentId)).data.text == request.resource.data.commentText));
+      allow read, create, update: if false;
       allow delete: if signedIn() && (resource.data.recipientId == request.auth.uid || resource.data.actorId == request.auth.uid);
-      allow update: if false;
     }
     match /stories/{storyId} {
       allow read: if signedIn();
