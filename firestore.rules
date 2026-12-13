@@ -11,6 +11,14 @@ service cloud.firestore {
     }
     function mutual(a, b) { return follows(a,b) && follows(b,a) && notBlocked(a,b); }
 
+    // Account deletion uses collectionGroup queries; restrict each to the signed-in author's own records.
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+    match /{path=**}/likes/{userId} {
+      allow read: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if self(uid)
