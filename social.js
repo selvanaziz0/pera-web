@@ -235,7 +235,7 @@ async function deleteChannelPost(postId){const channel=activeChannel;if(!channel
 async function deleteManagedChannel(){
  const channel=editingChannel;
  if(!channel||channel.ownerId!==me?.uid)return;
- if($('#channel-delete-name').value.trim()!==channel.name)return toast(tr('channel_delete_mismatch'));
+ if(!window.confirm(tr('channel_delete_warning')))return;
  try{
   const [posts,actions]=await Promise.all([getDocs(collection(db,'channels',channel.id,'posts')),getDocs(collection(db,'channels',channel.id,'actions'))]);
   const reactions=await Promise.all(posts.docs.map(post=>getDocs(collection(db,'channels',channel.id,'posts',post.id,'reactions'))));
