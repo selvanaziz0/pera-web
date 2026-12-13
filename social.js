@@ -103,46 +103,57 @@ async function deleteAccount(){
  if(!user?.email||!user.providerData.some(provider=>provider.providerId==='password'))return toast(tr('delete_account_password_unsupported'));
  if(!password)return toast(tr('delete_account_password_required'));
  if(!window.confirm(tr('delete_account_confirm')))return;
+ const runDeleteStep=async(label,operation)=>{try{return await operation()}catch(error){if(error&&typeof error==='object')error.peraDeleteStage=label;throw error}};
+ const removeRefs=async(label,refs)=>{for(let index=0;index<refs.length;index+=400){const batch=writeBatch(db);refs.slice(index,index+400).forEach(ref=>batch.delete(ref));await runDeleteStep(label,()=>batch.commit())}};
  try{
-  await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password));
+  await runDeleteStep('Şifre doğrulama',()=>reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password)));
   const uid=user.uid;
   const [posts,stories,following,comments,likes,notifications,blocks,ownedChannels]=await Promise.all([
-   getDocs(query(collection(db,'posts'),where('authorId','==',uid))),
-   getDocs(query(collection(db,'stories'),where('authorId','==',uid))),
-   getDocs(query(followsRef,where('followerId','==',uid))),
-   getDocs(query(collectionGroup(db,'comments'),where('authorId','==',uid))),
-   getDocs(query(collectionGroup(db,'likes'),where('authorId','==',uid))),
-   getDocs(query(collection(db,'notifications'),where('recipientId','==',uid))),
-   getDocs(query(blocksRef,where('blockerId','==',uid))),
-   getDocs(query(collection(db,'channels'),where('ownerId','==',uid)))
+   runDeleteStep('Gönderi kayıtlarını okuma',()=>getDocs(query(collection(db,'posts'),where('authorId','==',uid)))),
+   runDeleteStep('Hikâye kayıtlarını okuma',()=>getDocs(query(collection(db,'stories'),where('authorId','==',uid)))),
+   runDeleteStep('Takip kayıtlarını okuma',()=>getDocs(query(followsRef,where('followerId','==',uid)))),
+   runDeleteStep('Yorum kayıtlarını okuma',()=>getDocs(query(collectionGroup(db,'comments'),where('authorId','==',uid)))),
+   runDeleteStep('Beğeni kayıtlarını okuma',()=>getDocs(query(collectionGroup(db,'likes'),where('authorId','==',uid)))),
+   runDeleteStep('Bildirim kayıtlarını okuma',()=>getDocs(query(collection(db,'notifications'),where('recipientId','==',uid)))),
+   runDeleteStep('Engelleme kayıtlarını okuma',()=>getDocs(query(blocksRef,where('blockerId','==',uid)))),
+   runDeleteStep('Sahip olunan kanalları okuma',()=>getDocs(query(collection(db,'channels'),where('ownerId','==',uid))))
   ]);
   const channelChildren=await Promise.all(ownedChannels.docs.map(async channel=>{
    const [channelPosts,actions]=await Promise.all([
-    getDocs(collection(db,'channels',channel.id,'posts')),
-    getDocs(collection(db,'channels',channel.id,'actions'))
+    runDeleteStep('Kanal gönderilerini okuma',()=>getDocs(collection(db,'channels',channel.id,'posts'))),
+    runDeleteStep('Kanal işlem kayıtlarını okuma',()=>getDocs(collection(db,'channels',channel.id,'actions')))
    ]);
-   return {channel,refs:[...channelPosts.docs,...actions.docs].map(item=>item.ref)};
+   return {channel,postRefs:channelPosts.docs.map(item=>item.ref),actionRefs:actions.docs.map(item=>item.ref)};
   }));
-  const refs=[
-   ...posts.docs.map(item=>item.ref),...stories.docs.map(item=>item.ref),...following.docs.map(item=>item.ref),
-   ...comments.docs.map(item=>item.ref),...likes.docs.map(item=>item.ref),...notifications.docs.map(item=>item.ref),
-   ...blocks.docs.map(item=>item.ref),...channelChildren.flatMap(item=>item.refs),
-   ...channelChildren.filter(item=>item.channel.data().inviteToken).map(item=>doc(db,'channelInvites',item.channel.data().inviteToken)),
-   ...ownedChannels.docs.map(item=>item.ref)
+  const cleanup=[
+   ['Kullanıcının gönderilerini silme',posts.docs.map(item=>item.ref)],
+   ['Kullanıcının hikâyelerini silme',stories.docs.map(item=>item.ref)],
+   ['Takip kayıtlarını silme',following.docs.map(item=>item.ref)],
+   ['Yorumları silme',comments.docs.map(item=>item.ref)],
+   ['Beğenileri silme',likes.docs.map(item=>item.ref)],
+   ['Bildirimleri silme',notifications.docs.map(item=>item.ref)],
+   ['Engelleme kayıtlarını silme',blocks.docs.map(item=>item.ref)],
+   ['Kanal gönderilerini silme',channelChildren.flatMap(item=>item.postRefs)],
+   ['Kanal işlem kayıtlarını silme',channelChildren.flatMap(item=>item.actionRefs)],
+   ['Kanal davetlerini silme',channelChildren.filter(item=>item.channel.data().inviteToken).map(item=>doc(db,'channelInvites',item.channel.data().inviteToken))],
+   ['Kanalları silme',ownedChannels.docs.map(item=>item.ref)]
   ];
-  for(let index=0;index<refs.length;index+=400){const batch=writeBatch(db);refs.slice(index,index+400).forEach(ref=>batch.delete(ref));await batch.commit()}
-  const profileRef=doc(db,'users',uid),profile=await getDoc(profileRef);
+  for(const [label,refs] of cleanup)await removeRefs(label,refs);
+  const profileRef=doc(db,'users',uid),profile=await runDeleteStep('Profil kaydını okuma',()=>getDoc(profileRef));
   if(profile.exists()){
-   try{await deleteDoc(profileRef)}
-   catch(error){if(error?.code!=='permission-denied')throw error;await updateDoc(profileRef,{displayName:'Deleted account',handle:'',about:'',photoData:'',updatedAt:serverTimestamp()})}
+   try{await runDeleteStep('Profil kaydını silme',()=>deleteDoc(profileRef))}
+   catch(error){
+    if(error?.code!=='permission-denied')throw error;
+    await runDeleteStep('Profili anonimleştirme',()=>setDoc(profileRef,{displayName:'Deleted account',handle:'',about:'',photoData:'',updatedAt:serverTimestamp()}));
+   }
   }
-  for(const key of Object.keys(hiddenChats))if(key.startsWith(`${uid}:`))delete hiddenChats[key];
-  for(const key of Object.keys(unfollowedUsers))if(key.startsWith(`${uid}:`))delete unfollowedUsers[key];
+  for(const key of Object.keys(hiddenChats))if(key.startsWith(uid+':'))delete hiddenChats[key];
+  for(const key of Object.keys(unfollowedUsers))if(key.startsWith(uid+':'))delete unfollowedUsers[key];
   try{localStorage.setItem(hiddenChatsKey,JSON.stringify(hiddenChats));localStorage.setItem(unfollowedUsersKey,JSON.stringify(unfollowedUsers))}catch(error){console.warn('Yerel hesap verileri temizlenemedi',error)}
-  await deleteUser(user);
+  await runDeleteStep('Firebase hesabını silme',()=>deleteUser(user));
   $('#settings-modal').classList.remove('open');
   toast(tr('account_deleted'));
- }catch(error){console.warn('Hesap silinemedi',error);toast(`${tr('delete_account_error')} (${error?.code||'unknown'})`)}
+ }catch(error){console.warn('Hesap silinemedi',error);toast(tr('delete_account_error')+' ('+(error?.peraDeleteStage||'Silme adımı')+': '+(error?.code||'unknown')+')')}
 }
 function saveSettingsCategory(category){const settings=readAppSettings(),root=$('#settings-modal-content');root.querySelectorAll('[data-setting-key]').forEach(control=>{const key=control.dataset.settingKey,value=control.type==='checkbox'?control.checked:control.value;if(key==='language')window.PeraI18n?.setLanguage(value);else settings[key]=value});persistAppSettings(settings);$('#settings-modal').classList.remove('open');toast(tr('settings_saved'))}
 async function addChatFolder(){const input=$('#folder-name-input'),value=input?.value.trim();if(!value)return;if(value.length>24)return;const settings=readAppSettings();if(settings.folders.some(folder=>folder.toLocaleLowerCase()===value.toLocaleLowerCase()))return;settings.folders.push(value);persistAppSettings(settings);openSettingsCategory('folders')}
