@@ -1,5 +1,5 @@
-import './i18n.js?v=27';
-import { getLegalDocument } from './legal.js?v=2';
+import './i18n.js?v=28';
+import { getLegalDocument } from './legal.js?v=3';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore, collection, query, orderBy, onSnapshot, addDoc,
-  serverTimestamp, doc, setDoc, deleteDoc, getDocs, getDoc
+  serverTimestamp, doc, deleteDoc
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -34,7 +34,6 @@ let posts = [];
 let currentUser = null;
 let chosenPalette = 0;
 let feedUnsubscribe = null;
-let likeUnsubscribes = [];
 let authMode = 'login';
 let privacyAccepted = false;
 let activeLegalType = '';
@@ -97,38 +96,16 @@ function postCard(post) {
       ${currentUser?.uid === post.authorId ? '<button class="more" data-delete aria-label="Gönderiyi sil" title="Gönderiyi sil">···</button>' : `<div class="safety-actions"><button data-safety="${esc(post.authorId)}" data-kind="report">Bildir</button><button data-safety="${esc(post.authorId)}" data-kind="block">Engelle</button></div>`}
     </div>
     <div class="art" style="${artStyle(post.palette)}"><span class="symbol">${colors[2]}</span><span class="art-tag">PERA · ANILAR</span></div>
-    <div class="post-actions"><button data-like aria-label="Beğen">♡</button><button data-comment aria-label="Yorumlar">◯</button>
-      <button aria-label="Paylaş" data-share>➤</button><button class="save" data-save aria-label="Kaydet">▱</button></div>
-    <div class="post-body"><div class="likes" data-like-count>0 beğenme</div>
+    <div class="post-actions"><button aria-label="Paylaş" data-share>➤</button><button class="save" data-save aria-label="Kaydet">▱</button></div>
+    <div class="post-body">
       <div class="caption"><strong>${esc(post.user)}</strong>${esc(post.caption)}</div>
-      <button class="comment-toggle" data-comment>Yorumları gör</button><span class="time">${esc(formatTime(post.createdAt))}</span>
+      <span class="time">${esc(formatTime(post.createdAt))}</span>
     </div>
-    <div class="comments"><div class="comment-list"></div><input placeholder="Yorum ekle..." maxlength="160" data-comment-input></div>
   </article>`;
-}
-
-function stopLikeListeners() {
-  likeUnsubscribes.forEach(unsubscribe => unsubscribe());
-  likeUnsubscribes = [];
-}
-
-function listenForLikes(post) {
-  const likesRef = collection(db, 'posts', post.id, 'likes');
-  const unsubscribe = onSnapshot(likesRef, snapshot => {
-    const card = document.querySelector(`.post[data-id="${CSS.escape(post.id)}"]`);
-    if (!card) return;
-    const liked = !!currentUser && snapshot.docs.some(item => item.id === currentUser.uid);
-    card.querySelector('[data-like-count]').textContent = `${snapshot.size.toLocaleString('tr-TR')} beğenme`;
-    const button = card.querySelector('[data-like]');
-    button.textContent = liked ? '♥' : '♡';
-    button.style.color = liked ? 'var(--coral)' : '';
-  }, error => console.warn('Beğeniler yüklenemedi:', error));
-  likeUnsubscribes.push(unsubscribe);
 }
 
 function renderFeed() {
   window.peraPosts = posts;
-  stopLikeListeners();
   const feed = document.querySelector('#feed');
   if (!currentUser) {
     feed.innerHTML = '<div class="empty">Gönderileri görmek ve paylaşım yapmak için giriş yap.<br><button class="primary" data-login style="margin-top:12px">Giriş yap / Hesap oluştur</button></div>';
@@ -136,7 +113,6 @@ function renderFeed() {
     feed.innerHTML = '<p class="empty">Henüz gönderi yok. İlk anını paylaş!</p>';
   } else {
     feed.innerHTML = posts.map(postCard).join('');
-    posts.forEach(listenForLikes);
   }
   renderDiscover(document.querySelector('#search-input').value);
   renderProfile();
@@ -159,25 +135,6 @@ function renderDiscover(search = '') {
 
 function renderActivity() {
   window.renderSocialActivity?.();
-}
-
-async function createPostNotification(post, type, details = {}) {
-  if (!post?.authorId || post.authorId === currentUser.uid) return;
-  const notificationId = type === 'like'
-    ? `like_${post.id}_${currentUser.uid}`
-    : details.commentId;
-  if (!notificationId) return;
-  const ref = doc(db, 'notifications', notificationId);
-  await setDoc(ref, {
-    recipientId: post.authorId,
-    actorId: currentUser.uid,
-    actorName: displayName(currentUser),
-    postId: post.id,
-    postCaption: post.caption || '',
-    type,
-    ...(type === 'comment' ? { commentId: details.commentId, commentText: details.commentText } : {}),
-    createdAt: serverTimestamp()
-  });
 }
 
 function renderProfile() {
@@ -253,8 +210,8 @@ function setAuthMode(mode) {
   document.querySelector('#auth-password').autocomplete = create ? 'new-password' : 'current-password';
   document.querySelector('#auth-submit').textContent = create ? t('create_account') : t('sign_in');
   document.querySelector('#auth-switch-text').innerHTML = create
-    ? `${t('already_have_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('sign_in')}</b></button>`
-    : `${t('no_account')} <button class="comment-toggle" id="auth-switch" type="button"><b>${t('create_account')}</b></button><button class="forgot-password-link" id="forgot-password" type="button">${t('forgot_password')}</button>`;
+    ? `${t('already_have_account')} <button class="auth-switch-toggle" id="auth-switch" type="button"><b>${t('sign_in')}</b></button>`
+    : `${t('no_account')} <button class="auth-switch-toggle" id="auth-switch" type="button"><b>${t('create_account')}</b></button><button class="forgot-password-link" id="forgot-password" type="button">${t('forgot_password')}</button>`;
 }
 
 
@@ -296,21 +253,6 @@ function openCreate() {
   }
   document.querySelector('#create-modal').classList.add('open');
   setTimeout(() => document.querySelector('#caption-input').focus(), 60);
-}
-
-async function showComments(postId, card) {
-  const list = card.querySelector('.comment-list');
-  list.innerHTML = '<p class="subtle">Yorumlar yükleniyor…</p>';
-  try {
-    const snapshot = await getDocs(query(collection(db, 'posts', postId, 'comments'), orderBy('createdAt', 'asc')));
-    list.innerHTML = snapshot.docs.map(item => {
-      const comment = item.data();
-      return `<p><b>${esc(comment.authorName)}</b> ${esc(comment.text)}</p>`;
-    }).join('') || '<p class="subtle">İlk yorumu sen yaz.</p>';
-  } catch (error) {
-    list.innerHTML = '<p class="subtle">Yorumlar yüklenemedi.</p>';
-    console.error(error);
-  }
 }
 
 function friendlyError(error) {
@@ -385,32 +327,7 @@ document.addEventListener('click', async event => {
   if (!card) return;
   const postId = card.dataset.id;
   try {
-    if (event.target.closest('[data-like]')) {
-      if (!currentUser) { openAuth(); return; }
-      const likeRef = doc(db, 'posts', postId, 'likes', currentUser.uid);
-      const snapshot = await getDocs(query(collection(db, 'posts', postId, 'likes')));
-      const alreadyLiked = snapshot.docs.some(item => item.id === currentUser.uid);
-      const post = posts.find(item => item.id === postId);
-      if (alreadyLiked) {
-        await deleteDoc(likeRef);
-        if (post && post.authorId !== currentUser.uid) {
-          const notificationRef = doc(db, 'notifications', `like_${postId}_${currentUser.uid}`);
-          if ((await getDoc(notificationRef)).exists()) await deleteDoc(notificationRef);
-        }
-      } else {
-        await setDoc(likeRef, { authorId: currentUser.uid, createdAt: serverTimestamp() });
-        try { await createPostNotification(post, 'like'); }
-        catch (notificationError) { console.warn('Beğeni bildirimi kaydedilemedi:', notificationError); }
-      }
-    } else if (event.target.closest('[data-comment]')) {
-      if (!currentUser) { openAuth(); return; }
-      const section = card.querySelector('.comments');
-      section.classList.toggle('show');
-      if (section.classList.contains('show')) {
-        await showComments(postId, card);
-        section.querySelector('input').focus();
-      }
-    } else if (event.target.closest('[data-save]')) {
+    if (event.target.closest('[data-save]')) {
       toast('Kaydetme özelliğini sonraki adımda bağlayacağız.');
     } else if (event.target.closest('[data-share]')) {
       toast('Paylaşım bağlantısı sonraki adımda eklenecek.');
@@ -500,35 +417,14 @@ document.querySelector('#publish').addEventListener('click', async () => {
   }
 });
 
-document.querySelector('#feed').addEventListener('keydown', async event => {
-  if (event.key !== 'Enter' || !event.target.matches('[data-comment-input]')) return;
-  event.preventDefault();
-  const text = event.target.value.trim();
-  const card = event.target.closest('.post');
-  if (!text || !currentUser || !card) return;
-  try {
-    const commentRef = await addDoc(collection(db, 'posts', card.dataset.id, 'comments'), {
-      authorId: currentUser.uid,
-      authorName: displayName(currentUser),
-      text,
-      createdAt: serverTimestamp()
-    });
-    const post = posts.find(item => item.id === card.dataset.id);
-    try { await createPostNotification(post, 'comment', { commentId: commentRef.id, commentText: text }); }
-    catch (notificationError) { console.warn('Yorum bildirimi kaydedilemedi:', notificationError); }
-    event.target.value = '';
-    await showComments(card.dataset.id, card);
-  } catch (error) {
-    toast(friendlyError(error));
-  }
-});
+
 
 document.querySelector('#search-input').addEventListener('input', event => renderDiscover(event.target.value));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=56').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=57').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 
