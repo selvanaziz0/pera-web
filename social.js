@@ -8,7 +8,8 @@ const app=getApps()[0]||initializeApp(cfg), auth=getAuth(app), db=getFirestore(a
 let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubNotifications=null, unsubConversations=[], colorIndex=0;
 let directConversations=[], groupConversations=[], groupInvitations=[], conversationRenderVersion=0, chatRenderVersion=0, communityChannelsRenderVersion=0;
 let channels=[], publicChannels=[], ownedChannels=[], memberChannels=[], unsubChannels=[], activeChannel=null, activeChannelInviteToken='', unsubChannelPosts=null, editingChannel=null, channelSlugEdited=false, channelManageRequestId=0, pendingChannelAttachment=null;
-const settingsKey='pera-settings-v1';
+const settingsKey='pera-settings-v1',hiddenChatsKey='pera-hidden-chats-v1';
+let hiddenChats=readHiddenChats();
 let recorder=null, recordingStream=null, audioParts=[], recordingTimer=null, mediaObjectUrls=[];
 let unsubCalls=null, unsubActiveCall=null, unsubRemoteCandidates=null, callPc=null, callStream=null, activeCallId=null, activeCallRole=null, pendingRemoteCandidates=[], callTimeout=null;
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,6 +18,10 @@ const colors=['#f1b18a','#788bc5','#67917d','#c27f9a','#c69754'];
 const toast=m=>window.toast?window.toast(m):alert(m);
 const followsRef=collection(db,'follows'), blocksRef=collection(db,'blocks');
 const safeId=(a,b)=>[a,b].sort().join('_');
+function readHiddenChats(){try{return JSON.parse(localStorage.getItem(hiddenChatsKey)||'{}')}catch{return {}}}
+function hiddenChatKey(type,id){return `${me?.uid||'guest'}:${type}:${id}`}
+function chatHiddenAt(type,id){return Number(hiddenChats[hiddenChatKey(type,id)])||0}
+function isChatHidden(type,id,updatedAt){const cutoff=chatHiddenAt(type,id);return cutoff>0&&(updatedAt?.toMillis?.()||0)<=cutoff}
 function needLogin(){if(!me&&auth.currentUser)me=auth.currentUser;if(!me){document.querySelector('#auth-button')?.click();toast(tr('login_needed_action'));return false}return true}
 function locale(){return ({tr:'tr-TR',en:'en-US',ar:'ar'})[window.PeraI18n?.language]||'tr-TR'}
 function timeVal(t){return t?.toDate?.()?.toLocaleString(locale(),{hour:'2-digit',minute:'2-digit'})||''}
@@ -38,7 +43,36 @@ function initStoryModal(){const row=$('#story-swatches');if(!row)return;row.inne
 async function loadStories(){if(!me)return;try{const snap=await getDocs(query(collection(db,'stories'),orderBy('expiresAt','desc'),limit(100)));stories=snap.docs.map(d=>({id:d.id,...d.data()}));renderStories()}catch{}}
 async function toggleFollow(uid){if(!needLogin()||uid===me.uid)return;const ref=doc(db,'follows',`${me.uid}_${uid}`);try{if((await getDoc(ref)).exists())await deleteDoc(ref);else await setDoc(ref,{followerId:me.uid,followingId:uid,createdAt:serverTimestamp()});await loadPeople($('#search-input')?.value||'');renderProfile();}catch(e){toast(tr('follow_error'))}}
 const settingRows=[['account','👤','settings_account','settings_account_desc','#238fd1'],['chat','☷','settings_chat','settings_chat_desc','#e3a52b'],['privacy','◆','settings_privacy','settings_privacy_desc','#38b94f'],['notifications','◖','settings_notifications','settings_notifications_desc','#e34d68'],['storage','◧','settings_storage','settings_storage_desc','#347bd8'],['folders','▰','settings_folders','settings_folders_desc','#1689c9'],['devices','▣','settings_devices','settings_devices_desc','#29a8b4'],['power','▱','settings_power','settings_power_desc','#dd762b'],['language','文','settings_language','settings_language_desc','#9559d7']];
-function renderSettingsMenu(){return `<section class="account-settings-menu">${settingRows.map(([id,icon,title,description,color])=>`<button class="settings-row" type="button" data-settings-category="${id}"><span class="settings-icon" style="background:${color}">${icon}</span><span class="settings-copy"><strong>${esc(tr(title))}</strong><small>${esc(tr(description))}</small></span><span class="contact-chevron">›</span></button>`).join('')}</section>`}
+async function openFollowingList(){
+ if(!needLogin())return;
+ const root=$('#settings-modal-content'),modal=$('#settings-modal');
+ if(!root||!modal)return;
+ $('#settings-modal-title').textContent=tr('following_list');
+ root.innerHTML=`<p class="settings-help">${tr('following_list_loading')}</p>`;
+ modal.classList.add('open');
+ try{
+  const snap=await getDocs(query(followsRef,where('followerId','==',me.uid)));
+  const rows=await Promise.all(snap.docs.map(async item=>{
+   const uid=item.data().followingId;
+   const user=people.find(person=>person.uid===uid)||await getDoc(doc(db,'users',uid)).then(result=>result.exists()?{uid,...result.data()}:null);
+   if(!user)return '';
+   const label=user.displayName||user.handle||tr('user');
+   return `<div class="person-row" data-user="${esc(uid)}">${avatarMarkup(user.photoData,(label[0]||'P').toLocaleUpperCase(window.PeraI18n?.language||'tr'))}<div class="person-meta"><div class="author">${esc(label)}</div><div class="subtle">@${esc(user.handle||uid.slice(0,8))}</div></div><button class="quiet" type="button" data-unfollow-following="${esc(uid)}">${esc(tr('unfollow'))}</button></div>`;
+  }));
+  root.innerHTML=rows.filter(Boolean).join('')||`<p class="empty">${tr('following_list_empty')}</p>`;
+ }catch(error){console.warn('Takip listesi yüklenemedi',error);root.innerHTML=`<p class="empty">${tr('following_list_load_error')}</p>`}
+}
+document.addEventListener('click',async event=>{
+ const open=event.target.closest('[data-open-following]');
+ if(open){await openFollowingList();return}
+ const unfollow=event.target.closest('[data-unfollow-following]');
+ if(unfollow){
+  if(!needLogin())return;
+  try{await deleteDoc(doc(db,'follows',`${me.uid}_${unfollow.dataset.unfollowFollowing}`));await loadPeople($('#search-input')?.value||'');await renderProfile();await openFollowingList()}
+  catch(error){console.warn('Takipten çıkılamadı',error);toast(tr('follow_error'))}
+ }
+});
+function renderSettingsMenu(){return `<section class="account-settings-menu">${settingRows.map(([id,icon,title,description,color])=>`<button class="settings-row" type="button" data-settings-category="${id}"><span class="settings-icon" style="background:${color}">${icon}</span><span class="settings-copy"><strong>${esc(tr(title))}</strong><small>${esc(tr(description))}</small></span><span class="contact-chevron">›</span></button>`).join('')}<button class="settings-row" type="button" data-open-following><span class="settings-icon" style="background:#288fd1">👥</span><span class="settings-copy"><strong>${esc(tr('following_list'))}</strong><small>${esc(tr('following_list_desc'))}</small></span><span class="contact-chevron">›</span></button></section>`}
 function readAppSettings(){try{return {wallpaper:'default',theme:localStorage.getItem('pera-theme')||'light',animations:true,lastSeen:'everyone',profileVisibility:'everyone',notificationSound:true,notificationBadge:true,autoDownloadMedia:true,reduceDataUsage:false,powerSaving:false,folders:[],...JSON.parse(localStorage.getItem(settingsKey)||'{}')}}catch{return {wallpaper:'default',theme:'light',animations:true,lastSeen:'everyone',profileVisibility:'everyone',notificationSound:true,notificationBadge:true,autoDownloadMedia:true,reduceDataUsage:false,powerSaving:false,folders:[]}}}
 function persistAppSettings(settings){localStorage.setItem(settingsKey,JSON.stringify(settings));applyAppSettings(settings)}
 function applyAppSettings(settings=readAppSettings()){document.body.dataset.wallpaper=settings.wallpaper||'default';document.body.classList.toggle('reduce-motion',!settings.animations||settings.powerSaving);const dark=settings.theme==='dark';document.body.classList.toggle('theme-dark',dark);localStorage.setItem('pera-theme',dark?'dark':'light');document.querySelectorAll('[data-theme-toggle]').forEach(button=>{button.textContent=dark?'☀':'◐';button.setAttribute('aria-label',tr(dark?'use_light_theme':'use_dark_theme'));button.title=tr(dark?'use_light_theme':'use_dark_theme')})}
@@ -242,9 +276,9 @@ async function deleteManagedChannel(){
   const posts=await getDocs(collection(db,'channels',channel.id,'posts'));
   stage='kanal eylemleri okunuyor';
   const actions=await getDocs(collection(db,'channels',channel.id,'actions'));
-  stage='gönderi tepkileri okunuyor';
-  const reactions=await Promise.all(posts.docs.map(post=>getDocs(collection(db,'channels',channel.id,'posts',post.id,'reactions'))));
-  const refs=[...posts.docs,...actions.docs,...reactions.flatMap(snapshot=>snapshot.docs)].map(item=>item.ref);
+  stage='gönderiler ve eylemler siliniyor';
+  // Eski canlı Firebase kuralı tepkileri okumayı reddetse de sahip kanalı silebilsin.
+  const refs=[...posts.docs,...actions.docs].map(item=>item.ref);
   for(let i=0;i<refs.length;i+=400){stage='alt kayıtlar siliniyor';const batch=writeBatch(db);refs.slice(i,i+400).forEach(ref=>batch.delete(ref));await batch.commit()}
   if(channel.inviteToken){stage='davet kaydı siliniyor';await deleteDoc(doc(db,'channelInvites',channel.inviteToken))}
   stage='ana kanal kaydı siliniyor';
@@ -261,12 +295,12 @@ async function renderConversationList(){
  const root=$('#conversations');if(!root)return;
  if(!me){root.innerHTML=`<p class="empty">${tr('login_needed')}</p>`;const invites=$('#group-invitations');if(invites)invites.innerHTML='';return}
  const version=++conversationRenderVersion,language=window.PeraI18n?.language||'tr',search=($('#conversation-search')?.value||'').trim().toLocaleLowerCase(language);
- const dms=await Promise.all(directConversations.map(async item=>{const peer=item.data.members.find(x=>x!==me?.uid);if(!peer)return null;const user=people.find(p=>p.uid===peer)||await getDoc(doc(db,'users',peer)).then(s=>s.exists()?{uid:peer,...s.data()}:null);if(!user)return null;const title=user.displayName||user.handle||tr('user');return {type:'direct',id:peer,title,avatar:title[0]||'P',photoData:user.photoData||'',preview:item.data.lastMessage||tr('no_messages'),time:item.data.updatedAt||item.data.createdAt,search:`${title} ${user.handle||''} ${item.data.lastMessage||''}`.toLocaleLowerCase(language)}}));
+ const dms=await Promise.all(directConversations.map(async item=>{const peer=item.data.members.find(x=>x!==me?.uid);if(!peer)return null;const user=people.find(p=>p.uid===peer)||await getDoc(doc(db,'users',peer)).then(s=>s.exists()?{uid:peer,...s.data()}:null);if(!user)return null;const title=user.displayName||user.handle||tr('user');return {type:'direct',id:peer,conversationId:item.id,title,avatar:title[0]||'P',photoData:user.photoData||'',preview:item.data.lastMessage||tr('no_messages'),time:item.data.updatedAt||item.data.createdAt,search:`${title} ${user.handle||''} ${item.data.lastMessage||''}`.toLocaleLowerCase(language)}}));
  const groups=groupConversations.map(item=>({type:'group',id:item.id,title:item.name||tr('group_chat'),avatar:(item.name||'G')[0],preview:item.lastMessage||tr('no_messages'),time:item.updatedAt||item.createdAt,members:item.members||[],search:`${item.name||''} ${item.lastMessage||''}`.toLocaleLowerCase(language)}));
  const channelMap=new Map([...ownedChannels,...memberChannels].map(item=>[item.id,item]));
  const channelRows=[...channelMap.values()].map(item=>({type:'channel',id:item.id,title:item.name||tr('channel_type_public'),avatar:(item.name||'P')[0],photoData:item.photoData||'',preview:item.lastMessage||tr('no_messages'),time:item.updatedAt||item.createdAt,search:`${item.name||''} ${item.description||''} ${item.lastMessage||''}`.toLocaleLowerCase(language)}));
  if(version!==conversationRenderVersion)return;
- const rows=[...dms.filter(Boolean),...groups,...channelRows].filter(item=>!search||item.search.includes(search)).sort((a,b)=>(b.time?.toMillis?.()||0)-(a.time?.toMillis?.()||0)).map(item=>item.type==='group'
+ const rows=[...dms.filter(Boolean),...groups,...channelRows].filter(item=>(item.type==='channel'||!isChatHidden(item.type,item.conversationId||item.id,item.time))&&(!search||item.search.includes(search))).sort((a,b)=>(b.time?.toMillis?.()||0)-(a.time?.toMillis?.()||0)).map(item=>item.type==='group'
   ?`<button class="conversation-row" data-open-group data-group-id="${esc(item.id)}">${avatarMarkup('',item.avatar,'avatar group-avatar')}<div class="person-meta"><div class="author">${esc(item.title)}</div><div class="subtle">${esc(item.preview)}</div></div><span class="conversation-time">${esc(conversationTime(item.time))}</span></button>`
   :item.type==='channel'
    ?`<button class="conversation-row" data-open-channel="${esc(item.id)}">${avatarMarkup(item.photoData,item.avatar)}<div class="person-meta"><div class="author">${esc(item.title)}</div><div class="subtle">${esc(tr('channel_conversation_preview',{message:item.preview}))}</div></div><span class="conversation-time">${esc(conversationTime(item.time))}</span></button>`
@@ -328,9 +362,10 @@ function showChatPane(peer){
  document.querySelectorAll('[data-start-call]').forEach(button=>button.hidden=Boolean(peer.group));
  if(unsubChat){unsubChat();unsubChat=null}if(unsubCalls){unsubCalls();unsubCalls=null}
  const messageCollection=peer.group?collection(db,'groups',peer.groupId,'messages'):collection(db,'conversations',safeId(me.uid,peer.uid),'messages');
+  const chatKind=peer.group?'group':'direct',chatId=peer.group?peer.groupId:safeId(me.uid,peer.uid),hiddenAt=chatHiddenAt(chatKind,chatId);
   const renderVersion=++chatRenderVersion;
   unsubChat=onSnapshot(query(messageCollection,orderBy('createdAt','desc'),limit(40)),snap=>{
-   const rows=snap.docs.slice().reverse().map(d=>{
+   const rows=snap.docs.filter(d=>!hiddenAt||(d.data().createdAt?.toMillis?.()||0)>hiddenAt).slice().reverse().map(d=>{
     const m=d.data(),mine=m.authorId===me.uid;
      const source=m.mediaData||'',fileName=esc(m.fileName||tr('file_label')),media=m.storagePath?`<button class="${m.kind==='file'?'chat-file-load':'chat-media-load'}" type="button" data-load-chat-media data-media-kind="${esc(m.kind)}" data-media-path="${esc(m.storagePath)}" data-media-name="${fileName}">${m.kind==='file'?`📎 ${fileName}`:tr('load_media')}</button>`:m.kind==='image'?`<img class="chat-media" src="${esc(source)}" alt="${tr('sent_photo')}" data-media-name="${esc(m.fileName||tr('photo_message'))}">`:m.kind==='video'?`<video class="chat-media" src="${esc(source)}" controls playsinline></video>`:m.kind==='audio'?`<audio class="chat-audio" src="${esc(source)}" controls></audio>`:m.kind==='file'?`<a class="chat-file-download" href="${esc(source)}" download="${fileName}">📎 ${fileName} · ${tr('download_file')}</a>`:'';
     const content=m.kind?media:esc(m.text||'');
@@ -355,8 +390,21 @@ function openGroupChat(groupId){if(activeCallId){toast(tr('finish_call_first'));
 async function renderCommunityChannels(groupId){const root=$('#group-channel-links');if(!root)return;const version=++communityChannelsRenderVersion;if(!groupId){root.hidden=true;root.innerHTML='';return}try{const snap=await getDocs(query(collection(db,'channels'),where('communityGroupId','==',groupId),where('visibility','==','public'),limit(20)));if(version!==communityChannelsRenderVersion||chatPeer?.groupId!==groupId)return;root.innerHTML=snap.docs.map(item=>{const channel=item.data();return `<button type="button" class="group-channel-link" data-open-channel="${esc(item.id)}">📣 ${esc(channel.name||tr('channel_type_public'))}</button>`}).join('');root.hidden=!snap.docs.length}catch{if(version===communityChannelsRenderVersion){root.hidden=true;root.innerHTML=''}}}
 function chatParentRef(){return chatPeer?.group?doc(db,'groups',chatPeer.groupId):doc(db,'conversations',safeId(me.uid,chatPeer.uid))}
 function chatMessagesRef(){return collection(chatParentRef(),'messages')}
+async function clearChatHistory(){
+ const peer=chatPeer;if(!peer||peer.bot||!needLogin()||!window.confirm(tr('clear_chat_confirm')))return;
+ const type=peer.group?'group':'direct',id=peer.group?peer.groupId:safeId(me.uid,peer.uid);
+ hiddenChats[hiddenChatKey(type,id)]=Date.now();
+ try{localStorage.setItem(hiddenChatsKey,JSON.stringify(hiddenChats))}catch(error){console.warn('Sohbet gizleme kaydedilemedi',error)}
+ renderConversationList().catch(()=>{});showChatPane(peer);toast(tr('chat_cleared'));
+}
 async function deleteChatMessage(messageId){if(!chatPeer||!needLogin()||!window.confirm(tr('confirm_delete_message')))return;try{const ref=doc(chatMessagesRef(),messageId),snap=await getDoc(ref);if(!snap.exists()||snap.data().authorId!==me.uid)return;const data=snap.data();await deleteDoc(ref);if(data.storagePath)await deleteObject(storageRef(storage,data.storagePath)).catch(error=>console.warn('Medya dosyası temizlenemedi',error));toast(tr('message_deleted'))}catch(error){console.warn('Mesaj silinemedi',error);toast(tr('message_action_error'))}}
-document.addEventListener('click',async event=>{const remove=event.target.closest('[data-message-delete]');if(remove)await deleteChatMessage(remove.dataset.messageDelete)});
+document.addEventListener('click',async event=>{
+ const toggle=event.target.closest('#chat-actions-toggle'),menu=$('#chat-actions-menu');
+ if(toggle){if(menu){menu.hidden=!menu.hidden;toggle.setAttribute('aria-expanded',String(!menu.hidden))}return}
+ if(event.target.closest('[data-chat-clear]')){if(menu)menu.hidden=true;await clearChatHistory();return}
+ if(!event.target.closest('#chat-actions-menu')&&menu&&!menu.hidden){menu.hidden=true;$('#chat-actions-toggle')?.setAttribute('aria-expanded','false')}
+ const remove=event.target.closest('[data-message-delete]');if(remove)await deleteChatMessage(remove.dataset.messageDelete)
+});
 async function sendMessage(){const text=$('#message-input').value.trim();if(!text||!chatPeer||!needLogin())return;try{if(!chatPeer.group)await ensureConversation(chatPeer.uid);const payload={authorId:me.uid,text,createdAt:serverTimestamp(),...(chatPeer.group?{authorName:name(me)}:{})};await addDoc(chatMessagesRef(),payload);await setDoc(chatParentRef(),{updatedAt:serverTimestamp(),lastMessage:text.slice(0,80)},{merge:true});$('#message-input').value=''}catch(e){console.warn('Mesaj gönderilemedi',e);toast(tr(chatPeer.group?'group_send_error':'direct_send_error'))}}
 const FREE_ATTACHMENT_BYTES=200*1024;
 const PHOTO_ATTACHMENT_BYTES=215*1024;
