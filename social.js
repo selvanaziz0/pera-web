@@ -1,11 +1,11 @@
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut, updateProfile, deleteUser, reauthenticateWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { getFirestore, collection, collectionGroup, doc, setDoc, getDoc, getDocs, getCountFromServer, query, where, orderBy, limit, onSnapshot, addDoc, deleteDoc, updateDoc, deleteField, arrayUnion, arrayRemove, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, getCountFromServer, query, where, orderBy, limit, onSnapshot, addDoc, deleteDoc, updateDoc, deleteField, arrayUnion, arrayRemove, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { getStorage, ref as storageRef, uploadBytes, getBlob, deleteObject } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 const cfg={apiKey:'AIzaSyC43u_aulch4eJ4rNLtR1MhYfWrqxtbPIo',authDomain:'pera-web-f5b2b.firebaseapp.com',databaseURL:'https://pera-web-f5b2b-default-rtdb.firebaseio.com',projectId:'pera-web-f5b2b',storageBucket:'pera-web-f5b2b.firebasestorage.app',messagingSenderId:'435357846561',appId:'1:435357846561:web:6b6cbbe6e86967625aa760',measurementId:'G-X3RFZR29T0'};
 const app=getApps()[0]||initializeApp(cfg), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
-let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubNotifications=null, unsubConversations=[], colorIndex=0;
+let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubConversations=[], colorIndex=0;
 let directConversations=[], groupConversations=[], groupInvitations=[], conversationRenderVersion=0, chatRenderVersion=0, communityChannelsRenderVersion=0;
 let channels=[], publicChannels=[], ownedChannels=[], memberChannels=[], unsubChannels=[], activeChannel=null, activeChannelInviteToken='', unsubChannelPosts=null, editingChannel=null, channelSlugEdited=false, channelManageRequestId=0, pendingChannelAttachment=null;
 const settingsKey='pera-settings-v1',hiddenChatsKey='pera-hidden-chats-v1',unfollowedUsersKey='pera-unfollowed-users-v1';
@@ -108,28 +108,10 @@ async function deleteAccount(){
  try{
   await runDeleteStep('Şifre doğrulama',()=>reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password)));
   const uid=user.uid;
-  const readOwnedPostActivity=async collectionName=>{
-   try{return await getDocs(query(collectionGroup(db,collectionName),where('authorId','==',uid)))}
-   catch(error){
-    if(error?.code!=='permission-denied')throw error;
-    const allPosts=await getDocs(collection(db,'posts')),ownedDocs=[];
-    for(let index=0;index<allPosts.docs.length;index+=20){
-     const page=allPosts.docs.slice(index,index+20);
-     const results=await Promise.all(page.map(post=>collectionName==='likes'
-      ?getDoc(doc(db,'posts',post.id,'likes',uid))
-      :getDocs(query(collection(db,'posts',post.id,'comments'),where('authorId','==',uid)))));
-     for(const result of results){if(Array.isArray(result.docs))ownedDocs.push(...result.docs);else if(result.exists())ownedDocs.push(result)}
-    }
-    return {docs:ownedDocs};
-   }
-  };
-  const [posts,stories,following,comments,likes,notifications,blocks,ownedChannels]=await Promise.all([
+  const [posts,stories,following,blocks,ownedChannels]=await Promise.all([
    runDeleteStep('Gönderi kayıtlarını okuma',()=>getDocs(query(collection(db,'posts'),where('authorId','==',uid)))),
    runDeleteStep('Hikâye kayıtlarını okuma',()=>getDocs(query(collection(db,'stories'),where('authorId','==',uid)))),
    runDeleteStep('Takip kayıtlarını okuma',()=>getDocs(query(followsRef,where('followerId','==',uid)))),
-   runDeleteStep('Yorum kayıtlarını okuma',()=>readOwnedPostActivity('comments')),
-   runDeleteStep('Beğeni kayıtlarını okuma',()=>readOwnedPostActivity('likes')),
-   runDeleteStep('Bildirim kayıtlarını okuma',()=>getDocs(query(collection(db,'notifications'),where('recipientId','==',uid)))),
    runDeleteStep('Engelleme kayıtlarını okuma',()=>getDocs(query(blocksRef,where('blockerId','==',uid)))),
    runDeleteStep('Sahip olunan kanalları okuma',()=>getDocs(query(collection(db,'channels'),where('ownerId','==',uid))))
   ]);
@@ -144,9 +126,6 @@ async function deleteAccount(){
    ['Kullanıcının gönderilerini silme',posts.docs.map(item=>item.ref)],
    ['Kullanıcının hikâyelerini silme',stories.docs.map(item=>item.ref)],
    ['Takip kayıtlarını silme',following.docs.map(item=>item.ref)],
-   ['Yorumları silme',comments.docs.map(item=>item.ref)],
-   ['Beğenileri silme',likes.docs.map(item=>item.ref)],
-   ['Bildirimleri silme',notifications.docs.map(item=>item.ref)],
    ['Engelleme kayıtlarını silme',blocks.docs.map(item=>item.ref)],
    ['Kanal gönderilerini silme',channelChildren.flatMap(item=>item.postRefs)],
    ['Kanal işlem kayıtlarını silme',channelChildren.flatMap(item=>item.actionRefs)],
@@ -198,27 +177,20 @@ async function renderProfile(){
 window.renderPeraProfile=renderProfile;
 async function renderActivity(){
  const target=$('#notices');if(!target)return;
- if(unsubNotifications){unsubNotifications();unsubNotifications=null}
- if(!me){target.innerHTML=`<p class="empty">${tr('login_to_notifications')}</p>`;return}
+ if(!me){target.innerHTML='<p class="empty">'+tr('login_to_notifications')+'</p>';return}
  const uid=me.uid;
  try{
-  const f=await getDocs(query(followsRef,where('followingId','==',uid),limit(30)));if(me?.uid!==uid)return;
-  const follows=await Promise.all(f.docs.map(async d=>{const u=await getDoc(doc(db,'users',d.data().followerId));return u.exists()?{kind:'follow',createdAt:d.data().createdAt,html:`<div class="notification-row"><div class="avatar" style="background:#777">${esc((u.data().displayName||tr('user'))[0])}</div><span><b>${esc(u.data().displayName||tr('user'))}</b> ${tr('follow_notification')}</span></div>`}:null}));
-  const notificationQuery=query(collection(db,'notifications'),where('recipientId','==',uid));
-  unsubNotifications=onSnapshot(notificationQuery,snapshot=>{
-   if(me?.uid!==uid)return;
-   const activity=[...follows.filter(Boolean)];
-   snapshot.docs.forEach(item=>{
-    const n=item.data(),actorName=n.actorName||tr('user'),actor=esc(actorName);
-    const action=tr(n.type==='like'?'like_notification':'comment_notification');
-    const detail=n.type==='comment'&&n.commentText?`<div class="subtle">“${esc(n.commentText)}”</div>`:'';
-    const context=n.postCaption?`<div class="subtle">Gönderin: ${esc(n.postCaption)}</div>`:'';
-    activity.push({createdAt:n.createdAt,html:`<div class="notification-row"><div class="avatar" style="background:#f1b18a">${esc(actorName[0]||'P')}</div><div><b>${actor}</b> ${action}${detail}${context}</div></div>`});
-   });
-   activity.sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
-    target.innerHTML=activity.map(row=>row.html).join('')||`<p class="empty">${tr('no_notifications')}</p>`;
-  },()=>{target.innerHTML=`<p class="empty">${tr('notifications_load_error')}</p>`});
- }catch{target.innerHTML=`<p class="empty">${tr('notifications_load_error')}</p>`}
+  const f=await getDocs(query(followsRef,where('followingId','==',uid),limit(30)));
+  if(me?.uid!==uid)return;
+  const follows=await Promise.all(f.docs.map(async d=>{
+   const user=await getDoc(doc(db,'users',d.data().followerId));
+   if(!user.exists())return null;
+   const data=user.data(),display=data.displayName||tr('user');
+   return {createdAt:d.data().createdAt,html:'<div class="notification-row"><div class="avatar" style="background:#777">'+esc(display[0])+'</div><span><b>'+esc(display)+'</b> '+tr('follow_notification')+'</span></div>'};
+  }));
+  follows.sort((a,b)=>(b?.createdAt?.toMillis?.()||0)-(a?.createdAt?.toMillis?.()||0));
+  target.innerHTML=follows.filter(Boolean).map(row=>row.html).join('')||'<p class="empty">'+tr('no_notifications')+'</p>';
+ }catch{target.innerHTML='<p class="empty">'+tr('notifications_load_error')+'</p>'}
 }
 window.renderSocialActivity=renderActivity;
 async function ensureConversation(uid){const ref=doc(db,'conversations',safeId(me.uid,uid));let existing;try{existing=await getDoc(ref)}catch{}if(existing?.exists())return ref;await setDoc(ref,{members:[me.uid,uid].sort(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastMessage:''});return ref}
