@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 val releaseAdMobAppId = providers.gradleProperty("admobAppId").orNull.orEmpty()
@@ -14,8 +15,8 @@ android {
         applicationId = "com.pera.social"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures {
@@ -51,11 +52,17 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.12.2")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }
 
-val webSource = rootProject.projectDir.parentFile.let { root ->
-    if (root.resolve("app.html").isFile) root else root.resolve("web")
-}
+val webSource = listOf(
+    rootProject.projectDir.resolve("web"),
+    rootProject.projectDir.parentFile.resolve("web"),
+    rootProject.projectDir.parentFile,
+    rootProject.projectDir.resolve("app/src/main/assets/pera")
+).firstOrNull { it.resolve("app.html").isFile }
+    ?: error("Pera web assets were not found in the project, its parent, or Android assets")
 
 val syncPeraWebAssets by tasks.registering(Copy::class) {
     from(webSource) {
