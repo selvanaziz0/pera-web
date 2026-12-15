@@ -2,6 +2,9 @@ package com.pera.social
 
 import android.Manifest
 import android.content.Intent
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private var bannerRequestedVisible = false
     private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
+    private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +67,8 @@ class MainActivity : ComponentActivity() {
             pendingFileCallback = null
             callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
         }
+        notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        createPeraNotificationChannel()
 
         window.statusBarColor = Color.rgb(244, 244, 244)
         window.navigationBarColor = Color.WHITE
@@ -121,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     val liveAppPage = pageUri.host == liveSiteHost && pageUri.path?.startsWith("/pera-web/") == true
                     val localFallbackPage = pageUri.host == appDomain && pageUri.path?.startsWith("/assets/") == true
                     if (!liveAppPage && !localFallbackPage) return
+                    requestNotificationPermissionIfNeeded()
                     view.evaluateJavascript(
                         """
                         (function() {
@@ -262,6 +269,27 @@ class MainActivity : ComponentActivity() {
         fun setBannerVisible(visible: Boolean) {
             runOnUiThread { updateBannerVisibility(visible) }
         }
+    }
+
+    private fun createPeraNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            PeraMessagingService.CHANNEL_ID,
+            "Sohbet mesajları",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Pera'daki yeni sohbet mesajları"
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val preferences = getSharedPreferences("pera_notifications", MODE_PRIVATE)
+        if (preferences.getBoolean("permission_requested", false)) return
+        preferences.edit().putBoolean("permission_requested", true).apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun initializeAds() {
