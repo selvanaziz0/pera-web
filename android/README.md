@@ -1,13 +1,17 @@
-# Pera Android wrapper
+# Pera Android
 
-Android WebView shell for the Pera web app. The Gradle pre-build task copies the current root web files into the app assets so Android uses the same Firebase-connected UI as the website.
+Android Studio project for the Pera app.
 
-## Build locally
+## Firebase setup
 
-Use JDK 17, Android SDK Platform 36, and Gradle 8.13. From this directory run:
+Download the Android configuration file for package `com.pera.social` from Firebase Console and save it as `app/google-services.json`. The configuration file is intentionally excluded from this public repository.
 
-```sh
-gradle assembleDebug
-```
+## Build
 
-The installable, debug-signed preview APK is written to `app/build/outputs/apk/debug/app-debug.apk`. This preview APK is not signed for Google Play publishing.
+1. Open this `android` folder in Android Studio.
+2. Select a supported Gradle JDK (JDK 21 works with this project).
+3. Wait for Gradle sync, then use **Build > Generate App Bundles or APKs > Generate APKs**.
+
+## Notifications
+
+The Android app is configured to receive and display Firebase Cloud Messaging (FCM) notifications and requests Android notification permission. Automatically sending a notification when a Firestore chat message arrives still needs a trusted server-side sender. Do not put Firebase Admin credentials inside the Android app.
