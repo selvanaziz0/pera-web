@@ -16,7 +16,7 @@ messages.tr.message_action='Mesaj';messages.en.message_action='Message';messages
 messages.tr.follow='Takip et';messages.en.follow='Follow';messages.ar.follow='متابعة';
 messages.tr.following='Takip ediliyor';messages.en.following='Following';messages.ar.following='تتابعه';
 messages.tr.login_needed_action='Bu işlem için giriş yap.';messages.en.login_needed_action='Sign in to do this.';messages.ar.login_needed_action='سجّل الدخول للمتابعة.';
-messages.tr.follow_error='Takip işlemi başarısız oldu. Firestore kurallarını kontrol et.';messages.en.follow_error='Could not update the follow. Check the Firestore rules.';messages.ar.follow_error='تعذر تحديث المتابعة. تحقق من قواعد Firestore.';
+messages.tr.follow_error='Takip işlemi başarısız. Aşama: {phase}. Firebase kodu: {code}.';messages.en.follow_error='Follow action failed. Stage: {phase}. Firebase code: {code}.';messages.ar.follow_error='تعذر تحديث المتابعة. المرحلة: {phase}. رمز Firebase: {code}.';
 messages.tr.profile_posts='gönderi';messages.en.profile_posts='posts';messages.ar.profile_posts='منشورات';
 messages.tr.profile_followers='takipçi';messages.en.profile_followers='followers';messages.ar.profile_followers='متابعون';
 messages.tr.profile_following='takip';messages.en.profile_following='following';messages.ar.profile_following='يتابع';
