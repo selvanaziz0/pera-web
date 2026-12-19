@@ -44,7 +44,42 @@ async function renderStories(){const root=$('#stories');if(!root)return;const ac
 function renderStoryViewer(s){$('#story-title').textContent=s.authorName||'Hikâye';const art=$('#story-art');art.style.background=`linear-gradient(145deg,${colors[(s.palette||0)%colors.length]},#6c587e)`;art.querySelector('.symbol').textContent=s.text||'';art.querySelector('.symbol').style.fontSize='22px';art.querySelector('.symbol').style.padding='24px';art.querySelector('.symbol').style.textAlign='center';$('#story-modal').classList.add('open')}
 function initStoryModal(){const row=$('#story-swatches');if(!row)return;row.innerHTML=colors.map((c,i)=>`<button class="swatch ${i===0?'selected':''}" style="background:${c}" data-story-color="${i}" aria-label="Renk ${i+1}"></button>`).join('')}
 async function loadStories(){if(!me)return;try{const snap=await getDocs(query(collection(db,'stories'),orderBy('expiresAt','desc'),limit(100)));stories=snap.docs.map(d=>({id:d.id,...d.data()}));renderStories()}catch{}}
-async function toggleFollow(uid){if(!needLogin()||uid===me.uid)return;const ref=doc(db,'follows',`${me.uid}_${uid}`);try{if((await getDoc(ref)).exists()){const user=people.find(person=>person.uid===uid)||await getDoc(doc(db,'users',uid)).then(result=>result.exists()?{uid,...result.data()}:null);if(user)rememberUnfollowedUser(uid,user);await deleteDoc(ref)}else{await setDoc(ref,{followerId:me.uid,followingId:uid,createdAt:serverTimestamp()});forgetUnfollowedUser(uid)}await loadPeople($('#search-input')?.value||'');renderProfile();}catch(e){toast(tr('follow_error'))}}
+const pendingFollowIds=new Set();
+async function toggleFollow(uid){
+ if(!needLogin()||uid===me.uid||pendingFollowIds.has(uid))return;
+ pendingFollowIds.add(uid);
+ const followerId=me.uid,ref=doc(db,'follows',`${followerId}_${uid}`);
+ let phase='read';
+ try{
+  const current=await getDoc(ref);
+  if(current.exists()){
+   phase='lookup';
+   const user=people.find(person=>person.uid===uid)||await getDoc(doc(db,'users',uid)).then(result=>result.exists()?{uid,...result.data()}:null).catch(error=>{console.warn('Takipten çıkarken profil bilgisi alınamadı',error);return null});
+   if(user)rememberUnfollowedUser(uid,user);
+   phase='delete';
+   await deleteDoc(ref);
+  }else{
+   phase='create';
+   await setDoc(ref,{followerId,followingId:uid,createdAt:serverTimestamp()});
+   forgetUnfollowedUser(uid);
+  }
+ }catch(error){
+  const code=typeof error?.code==='string'?error.code:'unknown';
+  const language=window.PeraI18n?.language||'tr';
+  const stages={tr:{read:'okuma',lookup:'profil bulma',create:'takip ekleme',delete:'takipten çıkma'},en:{read:'read',lookup:'profile lookup',create:'follow creation',delete:'unfollow'},ar:{read:'القراءة',lookup:'البحث عن الملف الشخصي',create:'إضافة متابعة',delete:'إلغاء المتابعة'}};
+  console.error(`Takip işlemi başarısız: ${phase}`,error);
+  toast(tr('follow_error').replace('{phase}',stages[language]?.[phase]||phase).replace('{code}',code));
+  return;
+ }finally{
+  pendingFollowIds.delete(uid);
+ }
+ try{
+  await loadPeople($('#search-input')?.value||'');
+  await renderProfile();
+ }catch(error){
+  console.warn('Takip kaydı güncellendi, ekran yenilenemedi',error);
+ }
+}
 const settingRows=[['account','👤','settings_account','settings_account_desc','#238fd1'],['chat','☷','settings_chat','settings_chat_desc','#e3a52b'],['privacy','◆','settings_privacy','settings_privacy_desc','#38b94f'],['notifications','◖','settings_notifications','settings_notifications_desc','#e34d68'],['storage','◧','settings_storage','settings_storage_desc','#347bd8'],['folders','▰','settings_folders','settings_folders_desc','#1689c9'],['devices','▣','settings_devices','settings_devices_desc','#29a8b4'],['power','▱','settings_power','settings_power_desc','#dd762b'],['language','文','settings_language','settings_language_desc','#9559d7']];
 async function openFollowingList(){
  if(!needLogin())return;
