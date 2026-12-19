@@ -39,6 +39,7 @@ import com.google.android.libraries.ads.mobile.sdk.banner.BannerAdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var adLoadAttempted = false
     private var bannerLoaded = false
     private var bannerRequestedVisible = false
+    @Volatile private var latestFcmToken: String? = null
     private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
     private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
@@ -128,6 +130,7 @@ class MainActivity : ComponentActivity() {
                     val localFallbackPage = pageUri.host == appDomain && pageUri.path?.startsWith("/assets/") == true
                     if (!liveAppPage && !localFallbackPage) return
                     requestNotificationPermissionIfNeeded()
+                    refreshFcmToken()
                     view.evaluateJavascript(
                         """
                         (function() {
@@ -195,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             addJavascriptInterface(PeraAdsBridge(), "PeraAds")
+            addJavascriptInterface(PeraNotificationsBridge(), "PeraNativeNotifications")
         }
         webView = browser
         adContainer = FrameLayout(this).apply {
@@ -269,6 +273,28 @@ class MainActivity : ComponentActivity() {
         fun setBannerVisible(visible: Boolean) {
             runOnUiThread { updateBannerVisibility(visible) }
         }
+    }
+
+    private inner class PeraNotificationsBridge {
+        @JavascriptInterface
+        fun getToken(): String = latestFcmToken
+            ?: getSharedPreferences("pera_notifications", MODE_PRIVATE).getString("fcm_token", "").orEmpty()
+    }
+
+    private fun refreshFcmToken() {
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                latestFcmToken = token
+                getSharedPreferences("pera_notifications", MODE_PRIVATE).edit().putString("fcm_token", token).apply()
+                val tokenJson = org.json.JSONObject.quote(token)
+                webView?.post {
+                    webView?.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('pera:fcm-token',{detail:$tokenJson}));",
+                        null
+                    )
+                }
+            }
+            .addOnFailureListener { error -> Log.w("PeraNotifications", "FCM token alınamadı", error) }
     }
 
     private fun createPeraNotificationChannel() {
@@ -347,4 +373,3 @@ class MainActivity : ComponentActivity() {
         })
     }
 }
-
