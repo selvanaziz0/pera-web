@@ -14,7 +14,7 @@ messages.tr.people_not_found='Eşleşen kullanıcı bulunamadı.';messages.en.pe
 messages.tr.people_load_error='Kişiler yüklenemedi. Firestore kurallarını kontrol et.';messages.en.people_load_error='Could not load people. Check the Firestore rules.';messages.ar.people_load_error='تعذر تحميل الأشخاص. تحقق من قواعد Firestore.';
 messages.tr.message_action='Mesaj';messages.en.message_action='Message';messages.ar.message_action='مراسلة';
 messages.tr.follow='Takip et';messages.en.follow='Follow';messages.ar.follow='متابعة';
-messages.tr.following='Takiptesin';messages.en.following='Following';messages.ar.following='تتابعه';
+messages.tr.following='Takip ediliyor';messages.en.following='Following';messages.ar.following='تتابعه';
 messages.tr.login_needed_action='Bu işlem için giriş yap.';messages.en.login_needed_action='Sign in to do this.';messages.ar.login_needed_action='سجّل الدخول للمتابعة.';
 messages.tr.follow_error='Takip işlemi başarısız oldu. Firestore kurallarını kontrol et.';messages.en.follow_error='Could not update the follow. Check the Firestore rules.';messages.ar.follow_error='تعذر تحديث المتابعة. تحقق من قواعد Firestore.';
 messages.tr.profile_posts='gönderi';messages.en.profile_posts='posts';messages.ar.profile_posts='منشورات';
