@@ -231,6 +231,12 @@ async function createPostNotification(post, type, details = {}) {
 function renderProfile() {
   const target = document.querySelector('#profile-content');
   if (!target) return;
+  // Keep the full profile renderer in the social module. Without delegation,
+  // feed refreshes overwrite it with this older, reduced profile layout.
+  if (typeof window.renderPeraProfile === 'function') {
+    Promise.resolve(window.renderPeraProfile()).catch(error => console.error('Profil yüklenemedi', error));
+    return;
+  }
   if (!currentUser) {
     target.innerHTML = '<h1 class="screen-title">Profilim</h1><p class="screen-intro">Profilini görmek için giriş yap.</p><button class="primary" data-login>Giriş yap</button>';
     return;
@@ -239,7 +245,6 @@ function renderProfile() {
   const mine = posts.filter(post => post.authorId === currentUser.uid);
   target.innerHTML = `<div class="profile-head"><div class="avatar" style="background:#776b9c">${esc(initials(name))}</div><div><h1 class="screen-title">${esc(name)}</h1><div class="stats"><span><b>${mine.length}</b> gönderi</span></div><div class="subtle">${esc(currentUser.email)}</div></div></div><p class="screen-intro">Pera'daki küçük köşen ✨</p><div class="profile-grid">${mine.map(post => `<div class="art" style="${artStyle(post.palette)}"><span class="symbol">${palettes[post.palette % palettes.length][2]}</span></div>`).join('')}</div>`;
 }
-
 function updateAuthUi() {
   const button = document.querySelector('#auth-button');
   const name = currentUser ? displayName(currentUser) : 'Misafir';
@@ -542,7 +547,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop.open').forEach(modal => modal.classList.remove('open'));
 });
 
-import('./social.js?v=35').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
+import('./social.js?v=36').catch(error=>{console.error('Pera sohbet modülü yüklenemedi',error);const message=window.PeraI18n?.t('social_load_error')||'Sohbet ve kanal bölümü yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';if(window.toast)window.toast(message);else alert(message)});
 
 
 
