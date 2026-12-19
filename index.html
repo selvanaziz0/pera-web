@@ -21,11 +21,12 @@
   <style>
     .chat-preview{padding:4px 12px 3px}.preview-row{height:59px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #ececec;color:#222}.preview-row>i{width:31px;height:31px;display:grid;place-items:center;flex:none;border-radius:50%;background:#333;color:white;font-size:11px;font-style:normal;font-weight:700}.preview-row>i.purple{background:#666}.preview-row>i.gold{background:#999}.preview-row>span{min-width:0;flex:1}.preview-row b,.preview-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preview-row b{font-size:8px}.preview-row small{margin-top:2px;color:#777;font-size:7px}.preview-row em{align-self:flex-start;margin-top:13px;color:#888;font-size:6px;font-style:normal}.preview-chat{padding:13px 12px;color:#222}.preview-label{margin-bottom:14px;text-align:center;color:#666;font-size:7px}.preview-bubble{width:max-content;max-width:88%;margin:7px 0;padding:8px 10px;border-radius:12px 12px 12px 3px;background:#f0f0f0;font-size:8px}.preview-bubble.mine{margin-left:auto;border-radius:12px 12px 3px;background:#dedede}.preview-compose{height:29px;display:flex;align-items:center;justify-content:space-between;margin-top:15px;padding:0 9px;border:1px solid #e3e3e3;border-radius:12px;color:#999;font-size:8px}.preview-compose b{color:#222}
   </style>
+  <style>.site-language{min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}.site-language:focus-visible{outline:2px solid var(--olive);outline-offset:2px}html[dir="rtl"] body{text-align:right}html[dir="rtl"] .hero-art .float-card.one{left:auto;right:0}html[dir="rtl"] .hero-art .float-card.two{right:auto;left:0}html[dir="rtl"] .post-tag{left:auto;right:13px}html[dir="rtl"] .download-band .button{justify-self:start}@media(max-width:650px){.nav{gap:10px}.site-language{padding:6px 8px}}</style>
 </head>
 <body>
   <header class="shell topbar">
     <a class="brand" href="#top" aria-label="Pera ana sayfa"><span class="brand-mark">p</span><span>Pera<small>Anıların burada</small></span></a>
-    <nav class="nav" aria-label="Ana menü"><a href="#ozellikler">Özellikler</a><a href="#indir">Android</a><a class="nav-cta" href="./app.html">Web'de keşfet <span aria-hidden="true">↗</span></a></nav>
+    <nav class="nav" aria-label="Ana menü"><select class="site-language" id="site-language" aria-label="Dil"><option value="tr">TR</option><option value="ar">عربي</option><option value="en">EN</option></select><a href="#ozellikler">Özellikler</a><a href="#indir">Android</a><a class="nav-cta" href="./app.html">Web'de keşfet <span aria-hidden="true">↗</span></a></nav>
   </header>
   <main id="top">
     <section class="shell hero" aria-labelledby="hero-title">
@@ -61,5 +62,6 @@
     </section>
   </main>
   <footer class="shell footer"><a class="brand" href="#top"><span class="brand-mark">p</span><span>Pera<small>Anıların burada</small></span></a><span>© 2026 Pera<small style="display:block;max-width:260px;margin-top:4px;font-size:9px;line-height:1.35;overflow-wrap:anywhere">&lt;a href="https\://trafficpeak.io"&gt;Boost Your Website Traffic with TrafficPeak\&lt;/a&gt;</small></span><nav class="footer-links" aria-label="Alt menü"><a href="./app.html">Web uygulaması</a><a href="#ozellikler">Özellikler</a><a href="#indir">Android</a></nav></footer>
+  <script src="./site.js?v=1"></script>
 </body>
 </html>
