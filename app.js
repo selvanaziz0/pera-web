@@ -1,4 +1,4 @@
-import './i18n.js?v=18';
+import './i18n.js?v=19';
 import { getLegalDocument } from './legal.js?v=1';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
@@ -201,6 +201,7 @@ function renderSuggestions() {
 function renderDiscover(search = '') {
   const results = posts.filter(post => !search || `${post.user} ${post.caption} ${post.place || ''}`.toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr')));
   const target = document.querySelector('#discover');
+  if (!target) return;
   target.innerHTML = results.map(post => `<div class="art discover-tile" style="${artStyle(post.palette)}" title="${esc(post.caption)}"><span class="symbol">${palettes[post.palette % palettes.length][2]}</span></div>`).join('') || '<p class="empty">Gönderileri görmek için giriş yap veya aramanı değiştir.</p>';
 }
 
