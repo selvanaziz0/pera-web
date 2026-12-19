@@ -11,6 +11,10 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
 class PeraMessagingService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        getSharedPreferences("pera_notifications", MODE_PRIVATE).edit().putString("fcm_token", token).apply()
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         val title = message.notification?.title
             ?: message.data["title"]
@@ -59,4 +63,3 @@ class PeraMessagingService : FirebaseMessagingService() {
         const val CHANNEL_ID = "pera_messages"
     }
 }
-
