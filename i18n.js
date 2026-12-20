@@ -115,3 +115,42 @@ Object.assign(messages.ar,{following_list:'الحسابات التي تتابع�
 Object.assign(messages.tr,{delete_account:'Hesabı sil',delete_account_warning:'Hesabın, profilin, kendi gönderi ve hikâyelerin, takip ettiklerin ve sahibi olduğun kanallar silinir. Eski sürümden kalan beğeni, yorum ve bildirim kayıtları kalabilir; grup üyelikleri ve sohbet mesajları diğer üyelerde görünmeye devam edebilir.',delete_account_password:'Silmek için mevcut şifreni doğrula',delete_account_password_required:'Devam etmek için şifreni gir.',delete_account_password_unsupported:'Bu hesap e-posta ve şifreyle giriş yapmıyor; hesap silme şu anda desteklenmiyor.',delete_account_confirm:'Bu işlem geri alınamaz. Hesabını ve silinebilen içeriklerini kalıcı olarak silmek istiyor musun?',delete_account_error:'Hesap silinemedi. Firebase izinlerini kontrol edip yeniden dene.',account_deleted:'Hesap silindi.'});
 Object.assign(messages.en,{delete_account:'Delete account',delete_account_warning:'Your account, profile, your own posts and stories, accounts you follow, and channels you own will be deleted. Legacy likes, comments, and notifications may remain in Firestore; group memberships and chat messages may remain visible to other members.',delete_account_password:'Confirm your current password',delete_account_password_required:'Enter your password to continue.',delete_account_password_unsupported:'This account does not use email and password sign-in; deletion is not supported here yet.',delete_account_confirm:'This cannot be undone. Permanently delete your account and the content that can be removed?',delete_account_error:'Account deletion failed. Check Firebase permissions and try again.',account_deleted:'Account deleted.'});
 Object.assign(messages.ar,{delete_account:'حذف الحساب',delete_account_warning:'سيُحذف حسابك وملفك ومنشوراتك وقصصك والحسابات التي تتابعها والقنوات التي تملكها. قد تبقى الإعجابات والتعليقات والإشعارات القديمة في Firestore، كما قد تظل عضوية المجموعات ورسائل الدردشة ظاهرة للأعضاء الآخرين.',delete_account_password:'أدخل كلمة المرور الحالية للتأكيد',delete_account_password_required:'أدخل كلمة المرور للمتابعة.',delete_account_password_unsupported:'هذا الحساب لا يستخدم تسجيل الدخول بالبريد وكلمة المرور؛ حذف الحساب غير مدعوم هنا بعد.',delete_account_confirm:'لا يمكن التراجع عن هذا الإجراء. هل تريد حذف حسابك نهائيًا والمحتوى الذي يمكن إزالته؟',delete_account_error:'تعذر حذف الحساب. تحقق من أذونات Firebase وحاول مرة أخرى.',account_deleted:'تم حذف الحساب.'});
+
+Object.assign(messages.tr,{
+ channel_photo:"Fotoğraf seç veya ekle",
+ album_count:"{count} fotoğraf",
+ album_position:"Fotoğraf {index} / {count}",
+ album_limit:"En fazla {limit} fotoğraf seçebilirsin.",
+ album_invalid:"Fotoğraflardan biri açılamadı. Seçimini kontrol et.",
+ album_preparing:"Hazırlanıyor…",
+ album_sending:"Gönderiliyor…",
+ album_clear:"Tümünü kaldır",
+ album_delete:"Albümü sil",
+ album_delete_confirm:"Bu albümdeki {count} fotoğraf ve açıklama silinsin mi?"
+});
+
+Object.assign(messages.en,{
+ channel_photo:"Choose or add photos",
+ album_count:"{count} photos",
+ album_position:"Photo {index} of {count}",
+ album_limit:"Select up to {limit} photos.",
+ album_invalid:"A photo could not be opened. Check your selection.",
+ album_preparing:"Preparing…",
+ album_sending:"Sending…",
+ album_clear:"Remove all",
+ album_delete:"Delete album",
+ album_delete_confirm:"Delete all {count} photos in this album and its caption?"
+});
+
+Object.assign(messages.ar,{
+ channel_photo:"اختيار الصور أو إضافتها",
+ album_count:"عدد الصور: {count}",
+ album_position:"الصورة {index} من {count}",
+ album_limit:"يمكنك اختيار {limit} صور كحد أقصى.",
+ album_invalid:"تعذر فتح إحدى الصور. تحقق من الصور المختارة.",
+ album_preparing:"جارٍ التحضير…",
+ album_sending:"جارٍ الإرسال…",
+ album_clear:"إزالة الكل",
+ album_delete:"حذف الألبوم",
+ album_delete_confirm:"هل تريد حذف الألبوم وصوره البالغ عددها {count} والوصف؟"
+});

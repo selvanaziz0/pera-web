@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var pendingWebPermission: PermissionRequest? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var allowMultipleFiles = false
     private var adContainer: FrameLayout? = null
     private var bannerAdView: AdView? = null
     private var adsInitialized = false
@@ -67,7 +68,25 @@ class MainActivity : ComponentActivity() {
         fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val callback = pendingFileCallback ?: return@registerForActivityResult
             pendingFileCallback = null
-            callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+            val multiple = allowMultipleFiles
+            allowMultipleFiles = false
+            val data = result.data
+            if (result.resultCode != RESULT_OK || data == null) {
+                callback.onReceiveValue(null)
+                return@registerForActivityResult
+            }
+            val clip = data.clipData
+            val selected = if (clip != null && clip.itemCount > 0) {
+                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            } else {
+                WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)?.toList().orEmpty()
+            }
+            val files = selected.filter { it.scheme == "content" && !it.authority.isNullOrBlank() }.distinct()
+            callback.onReceiveValue(when {
+                files.isEmpty() -> null
+                multiple -> files.toTypedArray()
+                else -> arrayOf(files.first())
+            })
         }
         notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
         createPeraNotificationChannel()
@@ -185,15 +204,22 @@ class MainActivity : ComponentActivity() {
                     filePathCallback: ValueCallback<Array<Uri>>,
                     fileChooserParams: FileChooserParams
                 ): Boolean {
-                    pendingFileCallback?.onReceiveValue(null)
+                    if (pendingFileCallback != null) {
+                        filePathCallback.onReceiveValue(null)
+                        return true
+                    }
                     pendingFileCallback = filePathCallback
+                    allowMultipleFiles = fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE
                     return try {
-                        fileChooserLauncher.launch(fileChooserParams.createIntent())
+                        val picker = fileChooserParams.createIntent()
+                        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultipleFiles)
+                        fileChooserLauncher.launch(picker)
                         true
                     } catch (_: Exception) {
                         pendingFileCallback = null
+                        allowMultipleFiles = false
                         filePathCallback.onReceiveValue(null)
-                        false
+                        true
                     }
                 }
             }
@@ -257,6 +283,7 @@ class MainActivity : ComponentActivity() {
         pendingWebPermission = null
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        allowMultipleFiles = false
         bannerAdView?.let { ad ->
             (ad.parent as? ViewGroup)?.removeView(ad)
             ad.destroy()

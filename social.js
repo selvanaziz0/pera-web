@@ -7,7 +7,7 @@ const cfg={apiKey:'AIzaSyC43u_aulch4eJ4rNLtR1MhYfWrqxtbPIo',authDomain:'pera-web
 const app=getApps()[0]||initializeApp(cfg), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
 let me=null, people=[], stories=[], chatPeer=null, unsubChat=null, unsubConversations=[], colorIndex=0;
 let directConversations=[], groupConversations=[], groupInvitations=[], conversationRenderVersion=0, chatRenderVersion=0, communityChannelsRenderVersion=0;
-let channels=[], publicChannels=[], ownedChannels=[], memberChannels=[], unsubChannels=[], activeChannel=null, activeChannelInviteToken='', unsubChannelPosts=null, editingChannel=null, channelSlugEdited=false, channelManageRequestId=0, pendingChannelAttachment=null;
+let channels=[], publicChannels=[], ownedChannels=[], memberChannels=[], unsubChannels=[], activeChannel=null, activeChannelInviteToken='', unsubChannelPosts=null, editingChannel=null, channelSlugEdited=false, channelManageRequestId=0;
 const settingsKey='pera-settings-v1',hiddenChatsKey='pera-hidden-chats-v1',unfollowedUsersKey='pera-unfollowed-users-v1';
 let hiddenChats=readHiddenChats(),unfollowedUsers=readUnfollowedUsers();
 let recorder=null, recordingStream=null, audioParts=[], recordingTimer=null, mediaObjectUrls=[];
@@ -235,7 +235,9 @@ function avatarMarkup(photoData,fallback,className='avatar'){return `<div class=
 function setAvatarContent(node,photoData,fallback){if(!node)return;if(isInlinePhoto(photoData))node.innerHTML=`<img src="${esc(photoData)}" alt="">`;else node.textContent=fallback||'P'}
 function setPhotoPreview(id,photoData){const preview=$(id);if(!preview)return;preview.hidden=!isInlinePhoto(photoData);if(preview.hidden)preview.removeAttribute('src');else preview.src=photoData}
 function showPhotoPreviewFromInput(input,previewId,removeId){const photoData=input?.dataset?.photoData||'';setPhotoPreview(previewId,photoData);const remove=$(removeId);if(remove)remove.hidden=!isInlinePhoto(photoData)}
-async function compressInlinePhoto(file){
+async function compressInlinePhoto(file,compact=false){
+ const maxLength=compact?96000:220000;
+ const qualities=compact?[.74,.68,.60,.52,.42]:[.82,.72,.62,.52,.42,.32];
  const validType=typeof file?.type==='string'&&file.type.startsWith('image/'),validName=/\.(?:avif|bmp|gif|jpe?g|png|webp)$/i.test(file?.name||'');
  if(!file||(!validType&&!validName)||file.size>52428800)throw new Error('photo');
  let source=null,width=0,height=0,release=()=>{};
@@ -255,7 +257,7 @@ async function compressInlinePhoto(file){
   for(const edge of [512,384,288,224]){
    const scale=Math.min(1,edge/Math.max(width,height));canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
    context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(source,0,0,canvas.width,canvas.height);
-   for(const quality of [.82,.72,.62,.52,.42,.32]){const data=canvas.toDataURL('image/jpeg',quality);if(data.startsWith('data:image/jpeg;base64,')&&data.length<=220000)return data}
+   for(const quality of qualities){const data=canvas.toDataURL('image/jpeg',quality);if(data.startsWith('data:image/jpeg;base64,')&&data.length<=maxLength)return data}
   }
   throw new Error('photo-size')
  }finally{release()}
@@ -288,35 +290,135 @@ function toggleChannelMute(){
  if(muted)localStorage.removeItem(key);else localStorage.setItem(key,'1');
  updateChannelMuteButton()
 }
-function renderChannelAttachmentPreview(){
- const box=$('#channel-attachment-preview');if(!box)return;
- if(!pendingChannelAttachment){box.hidden=true;box.innerHTML='';return}
- box.hidden=false;
- const attachment=pendingChannelAttachment;
- box.innerHTML=`<span>${attachment.kind==='image'?'📷':'📎'} ${esc(attachment.fileName)}</span><button type="button" class="quiet" id="channel-remove-attachment" aria-label="${esc(tr('remove'))}">×</button>`;
+const CHANNEL_ALBUM_LIMIT=10;
+function newChannelDraft(){
+ return {photos:[],original:null,file:null,preparing:false,sending:false};
 }
+let channelDraft=newChannelDraft();
+function resetChannelDraft(){
+ channelDraft=newChannelDraft();
+ $('#channel-post-input').value='';
+ renderChannelAttachmentPreview();
+}
+function renderChannelAttachmentPreview(){
+ const box=$('#channel-attachment-preview');
+ if(!box)return;
+ const {photos,file,preparing,sending}=channelDraft;
+ const busy=preparing||sending;
+ for(const id of ['#channel-attachment-button','#channel-photo-button','#publish-channel-post'])$(id).disabled=busy;
+ $('#channel-post-input').readOnly=sending;
+ $('#channel-post-composer').setAttribute('aria-busy',String(busy));
+ box.hidden=!busy&&!photos.length&&!file;
+ if(box.hidden){box.replaceChildren();return}
+ const status=preparing?tr('album_preparing'):sending?tr('album_sending'):'';
+ const strip=photos.map(({mediaData,fileName},index)=>
+  `<div class="album-preview-photo"><img src="${esc(mediaData)}" alt="${esc(fileName)}">
+    <button type="button" data-remove-channel-photo="${index}" aria-label="${esc(tr('remove')+' '+fileName)}" ${busy?'disabled':''}>×</button></div>`
+ ).join('');
+ const label=status||(file?file.fileName:photos.length===1?tr('photo_message'):tr('album_count',{count:photos.length}));
+ box.innerHTML=`<span class="album-preview-label" role="status">${esc(label)}</span>
+   ${strip?`<div class="album-preview-strip">${strip}</div>`:''}
+   ${!busy&&(file||photos.length>1)?`<button type="button" class="album-clear" id="channel-remove-attachment" aria-label="${esc(tr(file?'remove':'album_clear'))}">×</button>`:''}`;
+ if(strip&&!busy)box.querySelector('.album-preview-photo:last-child')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+$('#channel-attachment-preview')?.addEventListener('click',event=>{
+ const button=event.target.closest('[data-remove-channel-photo]');
+ if(!button||channelDraft.preparing||channelDraft.sending)return;
+ channelDraft.photos.splice(Number(button.dataset.removeChannelPhoto),1);
+ channelDraft.original=null;
+ renderChannelAttachmentPreview();
+});
+async function prepareChannelAttachment(input){
+ const files=Array.from(input.files||[]),draft=channelDraft;
+ input.value='';
+ if(!files.length||draft.preparing||draft.sending||!activeChannel||!me)return;
+ const photos=input.id==='channel-post-photo-input';
+ const count=draft.photos.length+files.length;
+ if(photos&&count>CHANNEL_ALBUM_LIMIT)return toast(tr('album_limit',{limit:CHANNEL_ALBUM_LIMIT}));
+ if(photos&&files.some(file=>file.size>2*1024*1024))return toast(tr('channel_photo_size_error'));
+ draft.preparing=true;
+ renderChannelAttachmentPreview();
+ try{
+  if(photos){
+   // Decode sequentially so the phone only holds one full-size bitmap at a time.
+   const next=draft.photos.slice();
+   for(const file of files){
+    const mediaData=await compressInlinePhoto(file,count>1);
+    if(draft!==channelDraft)return;
+    const base=file.name.replace(/\.[^.]*$/,'').slice(0,110)||'photo';
+    next.push({kind:'image',mediaData,mimeType:'image/jpeg',fileName:base+'.jpg'});
+   }
+   // A second pick can turn the original single photo into an album.
+   if(draft.original){
+    const mediaData=await compressInlinePhoto(draft.original,true);
+    if(draft!==channelDraft)return;
+    next[0]={...next[0],mediaData};
+   }
+   draft.original=count===1?files[0]:null;
+   draft.photos=next;
+   draft.file=null;
+  }else{
+   const file=files[0];
+   if(!allowedChannelFileTypes.has(file.type))throw new Error('file-type');
+   if(file.size>160000)throw new Error('file-size');
+   const data=await readChannelFile(file);
+   if(draft!==channelDraft)return;
+   if(data.length>240000)throw new Error('file-size');
+   draft.file={kind:'file',mediaData:data,mimeType:file.type,fileName:file.name.slice(0,120)||'file'};
+   draft.photos=[];
+   draft.original=null;
+  }
+ }catch(error){
+  if(draft!==channelDraft)return;
+  console.warn('Kanal eki hazırlanamadı',error);
+  toast(tr(photos?'album_invalid':error.message==='file-size'?'channel_attachment_size_error':'channel_attachment_error'));
+ }finally{
+  draft.preparing=false;
+  if(draft===channelDraft)renderChannelAttachmentPreview();
+ }
+}
+async function publishChannelPost(){
+ const channel=activeChannel, draft=channelDraft, user=me;
+ if(!channel||!user||draft.preparing||draft.sending)return;
+ const owner=channel.ownerId===user.uid;
+ if(!owner&&!(channel.admins||[]).includes(user.uid))return;
+ const text=$('#channel-post-input').value.trim();
+ const attachments=draft.photos.length?draft.photos:[draft.file];
+ if((!text&&!attachments[0])||text.length>1000)return;
+ draft.sending=true;
+ renderChannelAttachmentPreview();
+ try{
+  const parent=doc(db,'channels',channel.id);
+  const posts=collection(parent,'posts'),batch=writeBatch(db);
+  // A shared prefix and batch timestamp group ordinary image posts for older clients.
+  const first=doc(posts),count=attachments.length;
+  attachments.forEach((attachment,index)=>{
+   const ref=count===1?first:doc(posts,`album_${first.id}_${count}_${index}`);
+   const post={authorId:user.uid,authorName:name(user).slice(0,32),text:index===0?text:'',createdAt:serverTimestamp()};
+   if(attachment)Object.assign(post,attachment);
+   batch.set(ref,post);
+  });
+  // Only the owner can update the parent channel.
+  if(owner){
+   const preview=text||(count>1?'📷 '+tr('album_count',{count}):draft.file?'📎 '+tr('file_label'):'📷 '+tr('photo_message'));
+   batch.update(parent,{lastMessage:preview.slice(0,80),updatedAt:serverTimestamp()});
+  }
+  await batch.commit();
+  if(draft===channelDraft)resetChannelDraft();
+ }catch(error){
+  console.warn('Kanal gönderisi paylaşılamadı',error);
+  if(draft===channelDraft){
+   draft.sending=false;
+   renderChannelAttachmentPreview();
+   toast(tr('channel_post_error')+' '+(error?.code||''));
+  }
+ }
+}
+
 async function readChannelFile(file){
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('file-read'));reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('file-read'));reader.readAsDataURL(file)})
 }
 const allowedChannelFileTypes=new Set(['application/pdf','text/plain','text/csv','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation']);
-async function prepareChannelAttachment(input){
- const file=input.files?.[0];if(!file)return;
- try{
-  if(input.id==='channel-post-photo-input'){
-   if(file.size>2097152)throw new Error('photo-file-size');
-   const data=await compressInlinePhoto(file);
-   pendingChannelAttachment={kind:'image',mediaData:data,mimeType:'image/jpeg',fileName:file.name.slice(0,120)||'photo.jpg'};
-  }else{
-   if(!allowedChannelFileTypes.has(file.type))throw new Error('file-type');
-   if(file.size>160000)throw new Error('file-size');
-   const data=await readChannelFile(file);
-   if(data.length>240000)throw new Error('file-size');
-   pendingChannelAttachment={kind:'file',mediaData:data,mimeType:file.type,fileName:file.name.slice(0,120)||'file'};
-  }
-  renderChannelAttachmentPreview()
- }catch(error){console.warn('Kanal eki hazırlanamadı',error);toast(tr(error.message==='file-size'?'channel_attachment_size_error':error.message==='photo-file-size'?'channel_photo_size_error':'channel_attachment_error'))}
- finally{input.value=''}
-}
 document.addEventListener('change',event=>{const input=event.target;if(input.matches('#channel-post-file-input,#channel-post-photo-input'))prepareChannelAttachment(input)});
 async function leaveActiveChannel(){
  const channel=activeChannel;if(!channel||!me||channel.ownerId===me.uid||!(channel.members||[]).includes(me.uid))return;
@@ -324,6 +426,74 @@ async function leaveActiveChannel(){
  catch(error){console.warn('Kanaldan çıkılamadı',error);toast(tr('channel_leave_error')+' '+(error?.code||''))}
 }
 function pinScrollToLatestOnMedia(root,selector){if(!root||root.dataset.scrollPinBound==='true')return;const pin=()=>{root.scrollTop=root.scrollHeight};const isMedia=event=>event.target?.matches?.(selector);root.addEventListener('load',event=>{if(isMedia(event))pin()},true);root.addEventListener('loadedmetadata',event=>{if(isMedia(event))pin()},true);root.dataset.scrollPinBound='true'}
+// Keep the oldest visible album together across the 50-post boundary.
+function channelPostRows(docs){
+ const rows=[],albums=new Map();
+ docs.forEach((item,position)=>{
+  const post=item.data({serverTimestamps:'estimate'});
+  const match=post.kind==='image'&&isInlinePhoto(post.mediaData)
+   && /^album_([a-zA-Z0-9]{20})_([2-9]|10)_([0-9])$/.exec(item.id);
+  const entry={id:item.id,post};
+  if(!match||Number(match[3])>=Number(match[2])){
+   if(position<50)rows.push([entry]);
+   return;
+  }
+  const key=JSON.stringify([match[1],match[2],post.authorId,post.createdAt?.seconds,post.createdAt?.nanoseconds]);
+  let row=albums.get(key);
+  if(!row){
+   if(position>=50)return;
+   row=[];
+   rows.push(row);
+   albums.set(key,row);
+  }
+  entry.index=Number(match[3]);
+  row.push(entry);
+ });
+ return rows.reverse().map(row=>row.sort((a,b)=>a.index-b.index));
+}
+function renderChannelPost(row,canDelete){
+ const {id,post}=row[0],album=row.length>1;
+ let media='';
+ if(album){
+  const tiles=row.map(({post:photo},index)=>{
+   const label=tr('album_position',{index:index+1,count:row.length});
+   return `<button type="button" class="album-tile" aria-label="${esc(label)}"><img class="channel-post-media" src="${esc(photo.mediaData)}" alt="${esc(label)}" data-media-name="${esc(photo.fileName)}"></button>`;
+  });
+  media=`<div class="channel-album" data-count="${row.length}" role="group" aria-label="${esc(tr('album_count',{count:row.length}))}">${tiles.join('')}</div>`;
+ }else if(post.kind==='image'&&isInlinePhoto(post.mediaData)){
+  const label=esc(post.fileName||tr('channel_photo'));
+  media=`<img class="channel-post-media" data-media-name="${label}" src="${esc(post.mediaData)}" alt="${label}" style="display:block;max-width:100%;max-height:360px;margin-top:8px;border-radius:10px;object-fit:contain">`;
+ }else if(post.kind==='file'&&typeof post.mediaData==='string'){
+  media=`<a href="${esc(post.mediaData)}" download="${esc(post.fileName||'file')}" style="display:inline-block;margin-top:8px;color:var(--accent)">📎 ${esc(post.fileName||tr('channel_attachment'))}</a>`;
+ }
+ const label=esc(tr(album?'album_delete':'delete_channel_post'));
+ const action=album?`data-delete-album="${esc(JSON.stringify(row.map(entry=>entry.id)))}"`:`data-channel-post-delete="${esc(id)}"`;
+ const remove=canDelete?`<button type="button" class="channel-post-delete" ${action} aria-label="${label}" title="${label}">🗑</button>`:'';
+ const caption=post.text?`<div class="channel-caption">${esc(post.text)}</div>`:'';
+ return `<article class="channel-post${album?' channel-album-post':''}">${caption}${media}<div class="channel-post-footer"><small>${esc(timeVal(post.createdAt))}</small>${remove}</div></article>`;
+}
+$('#channel-posts')?.addEventListener('click',async event=>{
+ const tile=event.target.closest('.album-tile');
+ if(tile){
+  event.stopPropagation();
+  const image=tile.querySelector('img');
+  openMediaViewer('image',image.src,image.dataset.mediaName);
+  return;
+ }
+ const remove=event.target.closest('[data-delete-album]'),channel=activeChannel;
+ if(!remove||!channel||channel.ownerId!==me?.uid||!needLogin())return;
+ const ids=JSON.parse(remove.dataset.deleteAlbum);
+ if(!window.confirm(tr('album_delete_confirm',{count:ids.length})))return;
+ try{
+  const batch=writeBatch(db);
+  ids.forEach(id=>batch.delete(doc(db,'channels',channel.id,'posts',id)));
+  await batch.commit();
+  toast(tr('channel_post_deleted'));
+ }catch(error){
+  console.warn('Albüm silinemedi',error);
+  toast(tr('channel_post_delete_error'));
+ }
+});
 async function renderChannelPosts(channel){
  if(unsubChannelPosts){unsubChannelPosts();unsubChannelPosts=null}
  const root=$('#channel-posts'),composer=$('#channel-post-composer'),memberBar=$('#channel-member-bar');
@@ -334,13 +504,13 @@ async function renderChannelPosts(channel){
  composer.hidden=!canPublish;
  memberBar.hidden=canPublish||!(channel.members||[]).includes(me.uid);
  const postRef=collection(db,'channels',channel.id,'posts');
- unsubChannelPosts=onSnapshot(query(postRef,orderBy('createdAt','desc'),limit(50)),snap=>{
-  root.innerHTML=snap.docs.slice().reverse().map(item=>{const post=item.data();const media=post.kind==='image'&&isInlinePhoto(post.mediaData)?`<img class="channel-post-media" data-media-name="${esc(post.fileName||tr('channel_photo'))}" src="${esc(post.mediaData)}" alt="${esc(post.fileName||tr('channel_photo'))}" style="display:block;max-width:100%;max-height:360px;margin-top:8px;border-radius:10px;object-fit:contain">`:post.kind==='file'&&typeof post.mediaData==='string'?`<a href="${esc(post.mediaData)}" download="${esc(post.fileName||'file')}" style="display:inline-block;margin-top:8px;color:var(--accent)">📎 ${esc(post.fileName||tr('channel_attachment'))}</a>`:'';const remove=canDeletePosts?`<button type="button" class="channel-post-delete" data-channel-post-delete="${esc(item.id)}" aria-label="${tr('delete_channel_post')}" title="${tr('delete_channel_post')}">🗑</button>`:'';return `<article class="channel-post">${esc(post.text||'')}${media}<div class="channel-post-footer"><small>${esc(timeVal(post.createdAt))}</small>${remove}</div></article>`}).join('')||`<p class="empty">${tr('no_messages')}</p>`;
+ unsubChannelPosts=onSnapshot(query(postRef,orderBy('createdAt','desc'),limit(50+CHANNEL_ALBUM_LIMIT-1)),snap=>{
+  root.innerHTML=channelPostRows(snap.docs).map(row=>renderChannelPost(row,canDeletePosts)).join('')||`<p class="empty">${tr('no_messages')}</p>`;
   filterChannelPosts($('#channel-post-search')?.value||'');root.scrollTop=root.scrollHeight;requestAnimationFrame(()=>{root.scrollTop=root.scrollHeight})
  },()=>{root.innerHTML=`<p class="empty">${tr('channel_posts_error')}</p>`})
 }
 $('#channel-post-search')?.addEventListener('input',event=>filterChannelPosts(event.target.value));$('#channel-list-search')?.addEventListener('input',()=>renderChannels());
-async function openChannel(channelId,inviteToken=new URL(location.href).searchParams.get('invite')||''){if(!needLogin())return;let channel=channels.find(item=>item.id===channelId),channelSnap;if(inviteToken&&!(channel?.members||[]).includes(me.uid)){try{channelSnap=await joinPrivateChannel(channelId,inviteToken);channel=channelSnap.exists()?{id:channelSnap.id,...channelSnap.data()}:null}catch(error){console.warn('Kanal daveti kabul edilmedi',error)}}if(!channel){try{channelSnap=await getDoc(doc(db,'channels',channelId));if(channelSnap.exists())channel={id:channelSnap.id,...channelSnap.data()}}catch{}}if(channel&&(channel.bannedUsers||[]).includes(me.uid))return toast(tr('channel_not_found'));if(!channel||(channel.visibility==='private'&&!(channel.members||[]).includes(me.uid)))return toast(tr('channel_not_found'));cacheJoinedChannel(channel);activeChannel=channel;const searchWrap=$('#channel-search-wrap'),searchInput=$('#channel-post-search');searchWrap.hidden=true;searchInput.value='';$('#channel-search-toggle')?.setAttribute('aria-expanded','false');activeChannelInviteToken=channel.visibility==='private'?(channel.inviteToken||''):'';$('#channel-view-title').textContent=channel.name;setAvatarContent($('#channel-view-avatar'),channel.photoData,(channel.name||'P').slice(0,1).toLocaleUpperCase());$('#channel-view-subscribers').textContent=tr('channel_subscriber_count',{count:(channel.members||[]).length});$('#edit-channel').hidden=channel.ownerId!==me.uid;$('#channel-menu').hidden=channel.ownerId===me.uid;updateChannelMuteButton();$('#channel-view-description').textContent=channel.description||'';const joinButton=$('#join-public-channel');joinButton.hidden=channel.visibility!=='public'||channel.ownerId===me.uid||(channel.members||[]).includes(me.uid);const welcome=$('#channel-view-welcome');welcome.textContent=channel.welcomeMessage||'';welcome.hidden=!channel.welcomeEnabled||!(channel.members||[]).includes(me.uid)||!channel.welcomeMessage;$('#channel-view-type').textContent=tr(channel.visibility==='public'?'channel_type_public':'channel_type_private');$('#channel-view-private-note').hidden=channel.visibility!=='private';$('#channel-view-private-note').textContent=tr('private_channel_note');$('#channel-view-modal').classList.add('open');renderChannelPosts(channel)}
+async function openChannel(channelId,inviteToken=new URL(location.href).searchParams.get('invite')||''){if(!needLogin())return;let channel=channels.find(item=>item.id===channelId),channelSnap;if(inviteToken&&!(channel?.members||[]).includes(me.uid)){try{channelSnap=await joinPrivateChannel(channelId,inviteToken);channel=channelSnap.exists()?{id:channelSnap.id,...channelSnap.data()}:null}catch(error){console.warn('Kanal daveti kabul edilmedi',error)}}if(!channel){try{channelSnap=await getDoc(doc(db,'channels',channelId));if(channelSnap.exists())channel={id:channelSnap.id,...channelSnap.data()}}catch{}}if(channel&&(channel.bannedUsers||[]).includes(me.uid))return toast(tr('channel_not_found'));if(!channel||(channel.visibility==='private'&&!(channel.members||[]).includes(me.uid)))return toast(tr('channel_not_found'));cacheJoinedChannel(channel);if(activeChannel?.id!==channel.id)resetChannelDraft();activeChannel=channel;const searchWrap=$('#channel-search-wrap'),searchInput=$('#channel-post-search');searchWrap.hidden=true;searchInput.value='';$('#channel-search-toggle')?.setAttribute('aria-expanded','false');activeChannelInviteToken=channel.visibility==='private'?(channel.inviteToken||''):'';$('#channel-view-title').textContent=channel.name;setAvatarContent($('#channel-view-avatar'),channel.photoData,(channel.name||'P').slice(0,1).toLocaleUpperCase());$('#channel-view-subscribers').textContent=tr('channel_subscriber_count',{count:(channel.members||[]).length});$('#edit-channel').hidden=channel.ownerId!==me.uid;$('#channel-menu').hidden=channel.ownerId===me.uid;updateChannelMuteButton();$('#channel-view-description').textContent=channel.description||'';const joinButton=$('#join-public-channel');joinButton.hidden=channel.visibility!=='public'||channel.ownerId===me.uid||(channel.members||[]).includes(me.uid);const welcome=$('#channel-view-welcome');welcome.textContent=channel.welcomeMessage||'';welcome.hidden=!channel.welcomeEnabled||!(channel.members||[]).includes(me.uid)||!channel.welcomeMessage;$('#channel-view-type').textContent=tr(channel.visibility==='public'?'channel_type_public':'channel_type_private');$('#channel-view-private-note').hidden=channel.visibility!=='private';$('#channel-view-private-note').textContent=tr('private_channel_note');$('#channel-view-modal').classList.add('open');renderChannelPosts(channel)}
 const openChannelBase=openChannel;
 openChannel=async(...args)=>{await openChannelBase(...args);const opened=$('#channel-view-modal')?.classList.contains('open'),owner=opened&&activeChannel?.ownerId===me?.uid,member=opened&&(activeChannel?.members||[]).includes(me?.uid),button=$('#edit-channel'),menuButton=$('#channel-menu'),options=$('#channel-options-menu'),share=$('#channel-share-action'),leave=$('#channel-leave-action'),notifications=$('#channel-menu-notifications');if(button)button.hidden=!owner;if(menuButton){menuButton.hidden=!opened;menuButton.setAttribute('aria-expanded','false')}if(options)options.hidden=true;if(share)share.hidden=!opened||(!activeChannel||(activeChannel.visibility!=='public'&&!activeChannelInviteToken));if(leave)leave.hidden=!opened||owner||!member;if(notifications)notifications.hidden=!opened||!member;updateChannelMuteButton()};
 const createChannelBase=createChannel;
@@ -386,10 +556,10 @@ async function deleteManagedChannel(){
   $('#create-channel-modal').classList.remove('open');$('#channel-view-modal').classList.remove('open');renderChannels();toast(tr('channel_deleted'))
  }catch(error){console.warn('Kanal silinemedi',stage,error);toast(`${tr('channel_delete_error')} (${stage}; ${error?.code||'bilinmiyor'})`)}
 }
-document.addEventListener('click',async event=>{const editorModal=$('#create-channel-modal'),closeEditor=event.target.closest('#create-channel-modal [data-close]')||event.target===editorModal;if(closeEditor&&editingChannel){const channelId=editingChannel.id;editingChannel=null;setTimeout(()=>openChannel(channelId,''),0);return}const menuToggle=event.target.closest('#channel-menu'),optionsMenu=$('#channel-options-menu');if(menuToggle){if(optionsMenu){optionsMenu.hidden=!optionsMenu.hidden;menuToggle.setAttribute('aria-expanded',String(!optionsMenu.hidden))}return}if(event.target.closest('#edit-channel')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');await openChannelEditor(activeChannel);return}if(!event.target.closest('#channel-options-menu')&&optionsMenu&&!optionsMenu.hidden){optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false')}const channelPostDelete=event.target.closest('[data-channel-post-delete]');if(channelPostDelete){await deleteChannelPost(channelPostDelete.dataset.channelPostDelete);return}if(event.target.closest('#remove-account-photo')){const input=$('#account-photo-input');input.value='';input.dataset.photoData='';setPhotoPreview('#account-photo-preview','');event.target.closest('#remove-account-photo').hidden=true;return}if(event.target.closest('#remove-channel-photo')){const input=$('#channel-photo-input');input.value='';input.dataset.photoData='';setPhotoPreview('#channel-photo-preview','');event.target.closest('#remove-channel-photo').hidden=true;return}if(event.target.closest('#channel-leave-action')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');await leaveActiveChannel();return}if(event.target.closest('#channel-attachment-button')){$('#channel-post-file-input')?.click();return}if(event.target.closest('#channel-photo-button')){$('#channel-post-photo-input')?.click();return}if(event.target.closest('#channel-remove-attachment')){pendingChannelAttachment=null;renderChannelAttachmentPreview();return}if(event.target.closest('[data-channel-share]')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');if(activeChannel){const url=channelUrl(activeChannel,activeChannelInviteToken);if(navigator.share){try{await navigator.share({title:activeChannel.name,text:activeChannel.name,url})}catch(error){if(error?.name==='AbortError')return;try{await navigator.clipboard.writeText(url);toast(tr('channel_link_copied'))}catch{toast(url)}}}else{try{await navigator.clipboard.writeText(url);toast(tr('channel_link_copied'))}catch{toast(url)}}}return}if(event.target.closest('[data-channel-search-toggle]')){const toggle=event.target.closest('[data-channel-search-toggle]'),wrap=$('#channel-search-wrap'),input=$('#channel-post-search'),opening=wrap.hidden;wrap.hidden=!opening;toggle.setAttribute('aria-expanded',String(opening));if(opening)input.focus();else{input.value='';filterChannelPosts('')}return}if(event.target.closest('[data-channel-mute-toggle]')){toggleChannelMute();return}if(event.target.closest('#join-public-channel')){await joinPublicChannel();return}if(event.target.closest('[data-channel-back]')){showChannelManageMenu();return}const section=event.target.closest('[data-channel-section]');if(section){await openChannelManageSection(section.dataset.channelSection);return}const save=event.target.closest('[data-channel-save]');if(save){if(save.dataset.channelSave==='reactions'){const updated=await saveChannelManagement({reactionMode:$('#channel-reaction-mode').value},tr('channel_reactions'));if(updated)await openChannelManageSection('reactions')}else if(save.dataset.channelSave==='welcome'){const updated=await saveChannelManagement({welcomeEnabled:$('#channel-welcome-enabled').checked,welcomeMessage:$('#channel-welcome-text').value.trim()},tr('channel_welcome'));if(updated)await openChannelManageSection('welcome')}else if(save.dataset.channelSave==='community'){const select=$('#channel-community-select');const updated=await saveChannelManagement({communityGroupId:select.value},tr('channel_add_community'));if(updated)await openChannelManageSection('community')}return}const admin=event.target.closest('[data-channel-admin]');if(admin){await toggleChannelAdmin(admin.dataset.channelAdmin);return}const ban=event.target.closest('[data-channel-ban]');if(ban){await banChannelMember(ban.dataset.channelBan);return}const unban=event.target.closest('[data-channel-unban]');if(unban){await unbanChannelMember(unban.dataset.channelUnban);return}if(event.target.closest('[data-channel-delete]'))await deleteManagedChannel()});
+document.addEventListener('click',async event=>{const editorModal=$('#create-channel-modal'),closeEditor=event.target.closest('#create-channel-modal [data-close]')||event.target===editorModal;if(closeEditor&&editingChannel){const channelId=editingChannel.id;editingChannel=null;setTimeout(()=>openChannel(channelId,''),0);return}const menuToggle=event.target.closest('#channel-menu'),optionsMenu=$('#channel-options-menu');if(menuToggle){if(optionsMenu){optionsMenu.hidden=!optionsMenu.hidden;menuToggle.setAttribute('aria-expanded',String(!optionsMenu.hidden))}return}if(event.target.closest('#edit-channel')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');await openChannelEditor(activeChannel);return}if(!event.target.closest('#channel-options-menu')&&optionsMenu&&!optionsMenu.hidden){optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false')}const channelPostDelete=event.target.closest('[data-channel-post-delete]');if(channelPostDelete){await deleteChannelPost(channelPostDelete.dataset.channelPostDelete);return}if(event.target.closest('#remove-account-photo')){const input=$('#account-photo-input');input.value='';input.dataset.photoData='';setPhotoPreview('#account-photo-preview','');event.target.closest('#remove-account-photo').hidden=true;return}if(event.target.closest('#remove-channel-photo')){const input=$('#channel-photo-input');input.value='';input.dataset.photoData='';setPhotoPreview('#channel-photo-preview','');event.target.closest('#remove-channel-photo').hidden=true;return}if(event.target.closest('#channel-leave-action')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');await leaveActiveChannel();return}if(event.target.closest('#channel-attachment-button')){$('#channel-post-file-input')?.click();return}if(event.target.closest('#channel-photo-button')){$('#channel-post-photo-input')?.click();return}if(event.target.closest('#channel-remove-attachment')){if(!channelDraft.preparing&&!channelDraft.sending){channelDraft=newChannelDraft();renderChannelAttachmentPreview()}return}if(event.target.closest('[data-channel-share]')){if(optionsMenu)optionsMenu.hidden=true;$('#channel-menu')?.setAttribute('aria-expanded','false');if(activeChannel){const url=channelUrl(activeChannel,activeChannelInviteToken);if(navigator.share){try{await navigator.share({title:activeChannel.name,text:activeChannel.name,url})}catch(error){if(error?.name==='AbortError')return;try{await navigator.clipboard.writeText(url);toast(tr('channel_link_copied'))}catch{toast(url)}}}else{try{await navigator.clipboard.writeText(url);toast(tr('channel_link_copied'))}catch{toast(url)}}}return}if(event.target.closest('[data-channel-search-toggle]')){const toggle=event.target.closest('[data-channel-search-toggle]'),wrap=$('#channel-search-wrap'),input=$('#channel-post-search'),opening=wrap.hidden;wrap.hidden=!opening;toggle.setAttribute('aria-expanded',String(opening));if(opening)input.focus();else{input.value='';filterChannelPosts('')}return}if(event.target.closest('[data-channel-mute-toggle]')){toggleChannelMute();return}if(event.target.closest('#join-public-channel')){await joinPublicChannel();return}if(event.target.closest('[data-channel-back]')){showChannelManageMenu();return}const section=event.target.closest('[data-channel-section]');if(section){await openChannelManageSection(section.dataset.channelSection);return}const save=event.target.closest('[data-channel-save]');if(save){if(save.dataset.channelSave==='reactions'){const updated=await saveChannelManagement({reactionMode:$('#channel-reaction-mode').value},tr('channel_reactions'));if(updated)await openChannelManageSection('reactions')}else if(save.dataset.channelSave==='welcome'){const updated=await saveChannelManagement({welcomeEnabled:$('#channel-welcome-enabled').checked,welcomeMessage:$('#channel-welcome-text').value.trim()},tr('channel_welcome'));if(updated)await openChannelManageSection('welcome')}else if(save.dataset.channelSave==='community'){const select=$('#channel-community-select');const updated=await saveChannelManagement({communityGroupId:select.value},tr('channel_add_community'));if(updated)await openChannelManageSection('community')}return}const admin=event.target.closest('[data-channel-admin]');if(admin){await toggleChannelAdmin(admin.dataset.channelAdmin);return}const ban=event.target.closest('[data-channel-ban]');if(ban){await banChannelMember(ban.dataset.channelBan);return}const unban=event.target.closest('[data-channel-unban]');if(unban){await unbanChannelMember(unban.dataset.channelUnban);return}if(event.target.closest('[data-channel-delete]'))await deleteManagedChannel()});
 function generatedChannelSlug(value){const slug=value.toLocaleLowerCase('tr').replace(/[çğıöşü]/g,char=>({ç:'c',ğ:'g',ı:'i',ö:'o',ş:'s',ü:'u'}[char])).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,32);return slug&&slug.length<5?`${slug}_pera`.slice(0,32):slug}
 $('#channel-name-input')?.addEventListener('input',event=>{if(editingChannel||channelSlugEdited)return;const input=$('#channel-slug-input');if(input){input.value=generatedChannelSlug(event.target.value);updateChannelLinkPreview()}});
-document.addEventListener('pera:languagechange',()=>{renderConversationList().catch(()=>{});renderChannels();if(activeChannel){$('#channel-view-subscribers').textContent=tr('channel_subscriber_count',{count:(activeChannel.members||[]).length});updateChannelMuteButton()}if(me){loadPeople($('#search-input')?.value||'');renderActivity();renderProfile()}if(chatPeer)showChatPane(chatPeer)});
+document.addEventListener('pera:languagechange',()=>{renderChannelAttachmentPreview();renderConversationList().catch(()=>{});renderChannels();if(activeChannel){$('#channel-view-subscribers').textContent=tr('channel_subscriber_count',{count:(activeChannel.members||[]).length});updateChannelMuteButton()}if(me){loadPeople($('#search-input')?.value||'');renderActivity();renderProfile()}if(chatPeer)showChatPane(chatPeer)});
 async function renderConversationList(){
  const root=$('#conversations');if(!root)return;
  if(!me){root.innerHTML=`<p class="empty">${tr('login_needed')}</p>`;const invites=$('#group-invitations');if(invites)invites.innerHTML='';return}
@@ -597,7 +767,7 @@ document.addEventListener('click',async e=>{
  if(e.target.closest('#new-group')||e.target.closest('#contacts-new-group')){if(!people.length)await loadPeople();await renderGroupCandidates();$('#create-group-modal').classList.add('open');return}
  
  
- if(e.target.closest('#publish-channel-post')){if(!activeChannel||(activeChannel.ownerId!==me?.uid&&!(activeChannel.admins||[]).includes(me?.uid)))return;const text=$('#channel-post-input').value.trim(),attachment=pendingChannelAttachment;if((!text&&!attachment)||text.length>1000)return;try{const post={authorId:me.uid,authorName:name(me),text,createdAt:serverTimestamp()};if(attachment)Object.assign(post,{kind:attachment.kind,mediaData:attachment.mediaData,mimeType:attachment.mimeType,fileName:attachment.fileName});await addDoc(collection(db,'channels',activeChannel.id,'posts'),post);const preview=text||(attachment?.kind==='image'?'📷 Fotoğraf':'📎 Dosya');await updateDoc(doc(db,'channels',activeChannel.id),{lastMessage:preview.slice(0,80),updatedAt:serverTimestamp()});$('#channel-post-input').value='';pendingChannelAttachment=null;renderChannelAttachmentPreview()}catch(error){console.warn('Kanal gönderisi paylaşılamadı',error);toast(tr('channel_post_error')+' '+(error?.code||''))}return}
+ if(e.target.closest('#publish-channel-post')){await publishChannelPost();return}
  const openChannelButton=e.target.closest('[data-open-channel]');if(openChannelButton){await openChannel(openChannelButton.dataset.openChannel);return}
  
  if(e.target.closest('[data-profile-logout]')){try{await signOut(auth)}catch(error){console.warn('Oturum kapatılamadı',error);toast(tr('sign_out_error'))}return}
@@ -622,7 +792,7 @@ document.querySelectorAll('input[name="channel-type"]').forEach(radio=>radio.add
 $('#channel-slug-input')?.addEventListener('input',e=>{channelSlugEdited=true;e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,'');updateChannelLinkPreview()});
 initStoryModal();
 onAuthStateChanged(auth,async user=>{if(!user&&activeCallId)await endCall();stopConversationStreams();conversationRenderVersion++;if(unsubChat){unsubChat();unsubChat=null}if(unsubCalls){unsubCalls();unsubCalls=null}if(!user){$('#chat-view').style.display='none';$('#messages-layout').classList.remove('chat-open');document.body.classList.remove('chat-open');$('#chat-empty').hidden=false}me=user;if(user){const handle=(user.displayName||'pera').toLocaleLowerCase('tr').replace(/[^a-z0-9._]/g,'').slice(0,24)||'pera';try{await setDoc(doc(db,'users',user.uid),{displayName:user.displayName||'Pera kullanıcısı',handle,updatedAt:serverTimestamp()},{merge:true})}catch{}await loadPeople($('#search-input')?.value||'');await loadStories();await loadConversations();await renderActivity();await renderProfile()}else{people=[];directConversations=[];groupConversations=[];groupInvitations=[];chatPeer=null;renderStories();$('#discover-people').innerHTML='';$('#conversations').innerHTML=`<p class="empty">${tr('login_needed')}</p>`;$('#group-invitations').innerHTML='';renderActivity();renderProfile()}});
-onAuthStateChanged(auth,user=>{if(!user){stopChannelStreams();channels=[];publicChannels=[];ownedChannels=[];memberChannels=[];renderChannels();return}watchChannels();const params=new URL(location.href).searchParams,channelId=params.get('channel'),inviteToken=params.get('invite')||'';if(channelId)setTimeout(()=>openChannel(channelId,inviteToken),500)});
+onAuthStateChanged(auth,user=>{resetChannelDraft();if(!user){stopChannelStreams();channels=[];publicChannels=[];ownedChannels=[];memberChannels=[];renderChannels();return}watchChannels();const params=new URL(location.href).searchParams,channelId=params.get('channel'),inviteToken=params.get('invite')||'';if(channelId)setTimeout(()=>openChannel(channelId,inviteToken),500)});
 applyAppSettings();
 
 
